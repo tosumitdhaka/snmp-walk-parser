@@ -1,98 +1,75 @@
-<div align="center">
-
 # Trishul SNMP Suite
 
-**Self-hosted SNMP lab, MIB manager, and telemetry workbench.**
-
 [![GitHub Release](https://img.shields.io/github/v/release/tosumitdhaka/trishul-snmp-suite?style=flat&color=E8792A)](https://github.com/tosumitdhaka/trishul-snmp-suite/releases)
-[![GHCR Latest](https://ghcr-badge.egpl.dev/tosumitdhaka/trishul-snmp-suite/latest_tag?trim=major&label=ghcr)](https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite)
-[![GHCR Image Size](https://ghcr-badge.egpl.dev/tosumitdhaka/trishul-snmp-suite/size)](https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite)
 [![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-snmp-suite/ci.yml?branch=main&style=flat)](https://github.com/tosumitdhaka/trishul-snmp-suite/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-snmp-suite?style=flat&color=16A34A)](LICENSE)
 
-[![GitHub Stars](https://img.shields.io/github/stars/tosumitdhaka/trishul-snmp-suite?style=flat&logo=github&color=F59E0B)](https://github.com/tosumitdhaka/trishul-snmp-suite/stargazers)
-[![trishul-smi PyPI](https://img.shields.io/pypi/dm/trishul-smi?style=flat&label=trishul-smi%20monthly&color=0EA5E9)](https://pypistats.org/packages/trishul-smi)
-[![trishul-snmp PyPI](https://img.shields.io/pypi/dm/trishul-snmp?style=flat&label=trishul-snmp%20monthly&color=0EA5E9)](https://pypistats.org/packages/trishul-snmp)
+**Test an SNMPv2c integration without a physical device.** Start a simulated agent, walk its data, and inspect the results in your browser. The same self-hosted lab lets you compile vendor MIBs, look up OIDs, and test traps and informs.
 
-**Single 73 MiB container** · **MIB Manager + SNMP Lab** · **SNMPv1/v2c/v3** · **Zero Net-SNMP deps**
+[Quick start](#quick-start) · [Workspaces](#workspaces) · [Performance](#performance) · [Documentation](https://tosumitdhaka.github.io/trishul-snmp-suite/) · [Container images](https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite)
 
-[Quick Start](#quick-start) · [Workspaces](#workspaces) · [Performance](#performance) · [Architecture](#architecture--embedding) · [Documentation](#documentation) · [Commercial Support](https://www.trishul-dev.com/hire)
-
-<sub>Part of the <a href="https://www.trishul-dev.com">Trishul Ecosystem</a> · Container registry: <a href="https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite">GHCR</a></sub>
-
-</div>
-
-> **Need custom integration, MIB/telemetry workflows, or production deployment support?** I offer fixed-scope engineering sprints and 48-hour fixes: [trishul-dev.com/hire](https://www.trishul-dev.com/hire)
-
-
-<img src="./assets/cover.svg" alt="Trishul SNMP Suite" width="100%" />
-
-## Trishul SNMP Stack
-
-Trishul SNMP Suite builds on two standalone pure-Python libraries that together provide a modern, actively maintained replacement for legacy `pysnmp`, `pysmi`, and `snmpsim`:
-
-| Project | Role | Replaces |
-|---|---|---|
-| **[trishul-snmp-suite](https://github.com/tosumitdhaka/trishul-snmp-suite)** *(this repo)* | Self-hosted web workbench (FastAPI + React 19) for MIB management, browsing, walking, simulation, and trap workflows | iReasoning MIB Browser, `snmptrapd`, ad-hoc CLI scripts |
-| **[trishul-snmp](https://github.com/tosumitdhaka/trishul-snmp)** ([PyPI](https://pypi.org/project/trishul-snmp/)) | Async pure-Python SNMPv1/v2c/v3 runtime, client pool, trap engine, and UDP agent simulator | `pysnmp`, `snmpsim`, Net-SNMP CLI |
-| **[trishul-smi](https://github.com/tosumitdhaka/trishul-smi)** ([PyPI](https://pypi.org/project/trishul-smi/)) | Pure-Python SMIv1/SMIv2 MIB compiler, dependency resolver, `.tsmi` cache builder, and SARIF linter | `pysmi`, `smilint` |
+![Walk & Parse showing a table of SNMP results](assets/snips/walk-n-parse.png)
 
 ## Quick Start
 
-Start the published container in one command:
+Try the built-in simulator with Docker and a free TCP port `8980`. This command runs a disposable lab on your machine. The walker and simulator share a container, so you don't need to publish any UDP ports.
 
-```bash
-curl -LfsS -o install-trishul-snmp-suite.sh \
-  https://raw.githubusercontent.com/tosumitdhaka/trishul-snmp-suite/main/install-trishul-snmp-suite.sh \
-  && bash install-trishul-snmp-suite.sh up
+```sh
+docker run --rm -d --name trishul-lab -p 127.0.0.1:8980:8000 ghcr.io/tosumitdhaka/trishul-snmp-suite:2.5.1
 ```
 
-Default endpoints:
+Once the [health endpoint](http://localhost:8980/api/health) returns `"status":"ok"`:
 
-- **Web UI**: `http://localhost:8980`
-- **API Docs**: `http://localhost:8980/docs`
-- **Default Login**: `admin` / `admin123` *(rotate immediately in `Settings`)*
+1. Open [the lab](http://localhost:8980) and sign in using the [first-login credentials](docs/installation_guide.md#first-login). Change them in **Settings**, then sign in again.
+2. In **Simulator**, set **Custom OID Overrides** to `{"1.3.6.1.2.1.1.5.0":"lab-switch-01"}`. Choose **Save**, then **Start** on port `1061` with the default lab community.
+3. In **Walk & Parse**, choose **Local Sim**. Set **Root OID / Symbol** to `1.3.6.1.2.1.1` and select **Run Walk**. Look for `lab-switch-01` in the results.
+
+When you're done, `docker stop trishul-lab` removes the demo container and its data.
+
+### Persistent installation
+
+To keep MIBs and settings between runs, use the [installation guide](docs/installation_guide.md). It covers the installer, Docker Compose, port mappings, TLS, backups, and upgrades. The running app serves [API documentation](http://localhost:8980/docs) on the same port.
 
 <details>
-<summary>Local checkout, pinned releases, and platform/image overrides</summary>
+<summary>Installer, local builds, and platform options</summary>
 
-Pin the installer to a specific release by replacing `main` with a tag such as `v2.5.1`.
-
-From a local checkout:
+From a local checkout, choose one of the following:
 
 ```bash
-./install-trishul-snmp-suite.sh up        # run published image
-./install-trishul-snmp-suite.sh up-local  # build and run current checkout
+./install-trishul-snmp-suite.sh up        # run the published image
+./install-trishul-snmp-suite.sh up-local  # build and run this checkout
 ```
 
-Supported overrides (`--platform linux/amd64|linux/arm64`, `--image <ref>`, `TRISHUL_IMAGE`, `DOCKER_PLATFORM`, `TRISHUL_DOCKER_PLATFORM`):
+The [installer](install-trishul-snmp-suite.sh) pulls `:latest` by default, even when you download the script from a release tag. Use `--image` to select a specific image tag and `--platform` to select `linux/amd64` or `linux/arm64`:
 
 ```bash
+./install-trishul-snmp-suite.sh up --image ghcr.io/tosumitdhaka/trishul-snmp-suite:2.5.1
 ./install-trishul-snmp-suite.sh up --platform linux/arm64
-./install-trishul-snmp-suite.sh up --image ghcr.io/tosumitdhaka/trishul-snmp-suite:latest
 ./install-trishul-snmp-suite.sh up-local --image trishul-snmp-suite-local:test --platform linux/amd64
 ```
+
+Environment overrides: `TRISHUL_IMAGE`, `DOCKER_PLATFORM`, `TRISHUL_DOCKER_PLATFORM`.
 
 </details>
 
 ## Workspaces
 
-Seven focused workspaces in a light/dark React 19 interface (`⌘K` / `Ctrl+K` Command Palette, real-time `/api/ws` updates, WCAG-compliant controls):
+The suite's live lab workflows use **SNMPv2c**. SNMPv1 walks and SNMPv3 support in the web UI are on the [roadmap](docs/roadmap.md).
 
-| Workspace | Capabilities |
+| Workspace | What you can do |
 |---|---|
-| **Overview** | Live runtime status pills, start/stop controls, 8-counter activity telemetry, recent live stream, and quick workspace links |
-| **Simulator** | UDP responder (`1061/udp`), JSON custom OID override editor with MIB OID picker, startup warnings, and exportable live traffic log |
-| **Walk & Parse** | Root OID / symbol typeahead, flat/grouped/raw tables, column sorting, inline search, walk cancellation, history, and JSON/CSV/TSV export |
-| **Traps** | Listener (`1162/udp`), live-filtered trap catalog templates, varbind builder, Trap/Inform sending with ACK checks, paginated stream, replay overrides, and offline BER decoder |
-| **MIB Browser** | Dual By-Module / By-OID trees (depth `1..5`), search/resolve, formatted SMI constraint badges (`range`, `size`, `enums`, `bits`), and detail inspector |
-| **MIB Manager** | Drag-and-drop MIB upload, strict or permissive SMIv2 compilation (`mib_permissive_mode`), dependency fetch, shadowing checks, content-hash bundle diffs, and one-click rollback |
-| **Settings** | Credential rotation with password strength meter, persisted app defaults, stats reset/export, and `@mib@` remote source validation |
-
-![Trishul SNMP Suite Demo](./assets/trishul_snmp_demo.gif)
+| **Overview** | Check service status and activity counters, start or stop services, and follow live events. |
+| **Simulator** | Run a UDP responder, override individual OIDs with JSON, and inspect request logs. |
+| **Walk & Parse** | Walk a subtree, filter or group results, export data, and revisit earlier walks. |
+| **Traps** | Receive and replay traps, check inform acknowledgements, and decode offline BER data. |
+| **MIB Browser** | Browse by module or OID, resolve symbols, and inspect types and constraints. |
+| **MIB Manager** | Upload and compile MIBs, fetch dependencies, compare bundles, and roll back changes. |
+| **Settings** | Change credentials, configure defaults, and export or reset statistics. |
 
 <details>
-<summary>UI Screenshots</summary>
+<summary>Demo and screenshots</summary>
+
+![Trishul SNMP Suite Demo](./assets/trishul_snmp_demo.gif)
 
 | Overview | Walk & Parse |
 |---|---|
@@ -110,22 +87,36 @@ Seven focused workspaces in a light/dark React 19 interface (`⌘K` / `Ctrl+K` C
 
 ## Performance
 
-Powered by `trishul-smi 0.6.0` and `trishul-snmp 0.7.2` with cached lazy `MibBundle`, `SnmpClientPool`, debounced WebSocket stats, and SQLite WAL. Full methodology and hardware specs are in [docs/benchmarks.md](docs/benchmarks.md).
+These are median backend timings against a local simulator with 67 objects, not browser or real-network latencies. The [benchmark report](docs/benchmarks.md) includes the hardware, workloads, and sample sizes.
 
-| Benchmark | Result | Throughput / Notes |
-|---|---:|---|
-| `RuntimeService.manager_get` (3 varbinds) | **`0.772 ms`** | `1,295.3 req/s` (`8.97×` vs `v2.3.0`) |
-| `RuntimeService.manager_walk` (60 OIDs) | **`2.284 ms`** | `26,269.7 oids/s` (`7.56×` vs `v2.3.0`) |
-| 20× concurrent GET (`SnmpClientPool`, 1 socket) | **`3.542 ms`** | `5,646.5 req/s` (`17.37×` vs `v2.3.0`) |
-| Cold MIB compile (warm Lark, cold `.tsmi`) | **`95.310 ms`** | `2.47×` faster vs `v2.3.0` |
-| `import app.main` (FastAPI startup) | **`587.799 ms`** | `77.16 MB` RSS |
+| Operation | v2.3.0 | v2.4.0 | Speedup |
+|---|---:|---:|---:|
+| GET (3 varbinds) | 6.926 ms | 0.772 ms | 8.97× |
+| Walk (60 OIDs) | 17.257 ms | 2.284 ms | 7.56× |
+| Batch of 20 concurrent GETs (per-call clients vs. pooled socket) | 61.509 ms | 3.542 ms | 17.37× |
+
+A separate v2.5.0 run measured the effect of using the in-process MIB provider over 20 iterations after three warmups:
+
+| Operation | v2.4.0 | v2.5.0 | Speedup |
+|---|---:|---:|---:|
+| GET | 0.772 ms | 0.294 ms | 2.63× |
+| Walk | 2.284 ms | 1.988 ms | 1.15× |
+
+## Trishul SNMP Stack
+
+Use the suite for the web lab. For Python applications, the two underlying libraries are also available separately:
+
+| Project | Role |
+|---|---|
+| [trishul-snmp](https://github.com/tosumitdhaka/trishul-snmp) ([PyPI](https://pypi.org/project/trishul-snmp/)) | Async SNMP runtime, client pool, notifications, and agent simulation. The library's protocol support is broader than the suite's UI. |
+| [trishul-smi](https://github.com/tosumitdhaka/trishul-smi) ([PyPI](https://pypi.org/project/trishul-smi/)) | SMIv1/SMIv2 MIB compiler, dependency resolver, `.tsmi` cache builder, and SARIF linter. |
 
 ## Architecture & Embedding
 
 Trishul SNMP Suite runs standalone in a single container and also exposes two modular backend packages for embedding into larger FCAPS / network-operations portals:
 
 - **Backend (`backend/app`)**: FastAPI + `/api/ws` real-time event stream, split into `trishul-mib-manager` and `trishul-snmp-lab` with injectable `UserPrincipal` auth, `MibProvider`, and `EventBus` dependency injection.
-- **Storage**: SQLite (`backend/data/trishul_v2.sqlite3`) out of the box with full PostgreSQL parity (`NotificationSearchAdapter` / `tsvector` search and Alembic migrations).
+- **Storage**: SQLite (`backend/data/trishul_v2.sqlite3`) by default, with optional PostgreSQL support (`NotificationSearchAdapter` / `tsvector` search and Alembic migrations).
 - **Frontend (`frontend/`)**: React 19, Vite, TypeScript, and Tailwind CSS v4 compiled into `frontend/dist` with configurable API base paths (`MIB_API_BASE` / `SNMP_API_BASE`).
 - **Artifacts**: Versioned MIB bundles (`backend/data/bundles/sets/`), `.tsmi` cache (`backend/data/bundles/cache/tsmi/`), and simulator overrides (`backend/data/configs/custom_data.json`).
 
@@ -201,6 +192,8 @@ Useful starting points:
 - [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md)
 
 ## Commercial Support & Custom Work
+
+Part of the [Trishul ecosystem](https://www.trishul-dev.com).
 
 Available for fixed-scope engineering sprints, architecture reviews, and 48-hour fixes built on Trishul SNMP Suite:
 
