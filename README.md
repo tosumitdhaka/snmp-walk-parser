@@ -1,12 +1,26 @@
+<div align="center">
+
 # Trishul SNMP Suite
 
+**Test an SNMPv2c integration without a physical device.**
+
 [![GitHub Release](https://img.shields.io/github/v/release/tosumitdhaka/trishul-snmp-suite?style=flat&color=E8792A)](https://github.com/tosumitdhaka/trishul-snmp-suite/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-snmp-suite/ci.yml?branch=main&style=flat)](https://github.com/tosumitdhaka/trishul-snmp-suite/actions/workflows/ci.yml)
+[![SNMPv2c lab](https://img.shields.io/badge/SNMP-v2c-2563EB?style=flat)](#workspaces)
+[![CI](https://img.shields.io/github/actions/workflow/status/tosumitdhaka/trishul-snmp-suite/ci.yml?branch=main&style=flat&label=CI)](https://github.com/tosumitdhaka/trishul-snmp-suite/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/tosumitdhaka/trishul-snmp-suite?style=flat&color=16A34A)](LICENSE)
 
-**Test an SNMPv2c integration without a physical device.** Start a simulated agent, walk its data, and inspect the results in your browser. The same self-hosted lab lets you compile vendor MIBs, look up OIDs, and test traps and informs.
+[![GHCR tag](https://ghcr-badge.egpl.dev/tosumitdhaka/trishul-snmp-suite/latest_tag?trim=major&label=ghcr)](https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite)
+[![GHCR image size](https://ghcr-badge.egpl.dev/tosumitdhaka/trishul-snmp-suite/size)](https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite)
 
-[Quick start](#quick-start) · [Workspaces](#workspaces) · [Performance](#performance) · [Documentation](https://tosumitdhaka.github.io/trishul-snmp-suite/) · [Container images](https://github.com/tosumitdhaka/trishul-snmp-suite/pkgs/container/trishul-snmp-suite)
+**[7 workspaces](#workspaces)** · **[0.294 ms median GET](docs/benchmarks.md)** on a local 67-object simulator (v2.5.0)
+
+[Quick start](#quick-start) · [Workspaces](#workspaces) · [Performance](#performance) · [Docs](https://tosumitdhaka.github.io/trishul-snmp-suite/)
+
+<sub>Part of the <a href="https://www.trishul-dev.com/">Trishul Ecosystem</a></sub>
+
+</div>
+
+Start a simulated agent, walk its data, and inspect the results in your browser. The same self-hosted lab lets you compile vendor MIBs, look up OIDs, and test traps and informs.
 
 ![Walk & Parse showing a table of SNMP results](assets/snips/walk-n-parse.png)
 
