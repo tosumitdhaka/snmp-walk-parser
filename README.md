@@ -14,7 +14,7 @@
 [![trishul-smi monthly](https://img.shields.io/pypi/dm/trishul-smi?style=flat&label=trishul-smi%20monthly&color=0EA5E9)](https://pypistats.org/packages/trishul-smi)
 [![trishul-snmp monthly](https://img.shields.io/pypi/dm/trishul-snmp?style=flat&label=trishul-snmp%20monthly&color=0EA5E9)](https://pypistats.org/packages/trishul-snmp)
 
-**73 MiB container** · **7 workspaces** · **0.22 ms median GET** · **SQLite & PostgreSQL**
+**73 MiB container** · **7 workspaces** · **0.23 ms median GET (52× faster)** · **SQLite & PostgreSQL**
 
 [Quick Start](#quick-start) · [Workspaces](#workspaces) · [Architecture](#architecture--embedding) · [Benchmarks](#benchmarks) · [Documentation](#documentation) · [Commercial Support](#commercial-support--consulting)
 
@@ -134,22 +134,21 @@ flowchart LR
 
 ## Benchmarks
 
-Measured on **`v2.5.1`** (`trishul-smi 0.6.0`, `trishul-snmp 0.7.2`, `InProcessMibProvider`, `SnmpClientPool` with 1 shared UDP socket) on Linux 6.12 x86_64 (2 vCPU, Python 3.11.2) against the suite's 7 bundled starter MIBs and 108-object loopback UDP responder (`127.0.0.1`).
+Apples-to-apples comparison between the last pre-sprint release (**`v2.3.0`**, 2026-11-22, `trishul-smi 0.5.3` / `trishul-snmp 0.6.2`) and current **`v2.5.1`** (`trishul-smi 0.6.0` / `trishul-snmp 0.7.2`, `InProcessMibProvider`, `SnmpClientPool` on 1 shared UDP socket, lazy `.tsmi` loading, debounced WS stats, and SQLite WAL). Both versions were measured back-to-back on the same host (Linux 6.12 x86_64, 2 vCPU, Python 3.11.2) against the suite's 7 bundled starter MIBs and 108-object loopback UDP responder (`127.0.0.1`):
 
-| Benchmark (`v2.5.1`) | Median | p95 | Throughput / Notes |
-|---|---:|---:|---|
-| `RuntimeService.manager_get` (3 varbinds, `n = 25`) | **`0.223 ms`** | `2.502 ms` | **`4,484 req/s`** via `InProcessMibProvider` |
-| `RuntimeService.manager_get_bulk` (`r = 20`, `n = 25`) | **`0.589 ms`** | `2.778 ms` | **`1,698 req/s`** loopback |
-| `RuntimeService.manager_walk` (105 OIDs, `n = 20`) | **`8.466 ms`** | `11.826 ms` | **`12,403 OIDs/s`** (`118 walks/s`) |
-| `SnmpClientPool` 20× concurrent GET (`1` socket, `n = 15`) | **`8.322 ms`** | `10.753 ms` | **`2,403 req/s`** concurrent batch |
-| Direct reused `V2cManager` GET (3 varbinds, `n = 100`) | **`0.185 ms`** | `2.358 ms` | **`5,405 req/s`** wire speed |
-| Lazy `.tsmi` bundle load (`load_bundle(lazy=True)`, `n = 25`) | **`1.068 ms`** | `3.922 ms` | vs `7.627 ms` eager load |
-| `browser_service.resolve()` (100× lookups, `n = 25`) | **`0.185 ms`** | `2.100 ms` | **`540,541 ops/s`** |
-| `browser_service.get_module_tree()` (`n = 25`) | **`0.111 ms`** | `1.815 ms` | Full bundled module tree |
-| Cold `.tsmi` MIB compile (7 MIBs, warm Lark, `n = 5`) | **`137.36 ms`** | `140.92 ms` | Warm cache (`n = 8`): `61.80 ms` |
-| FastAPI app import (`import app.main`, `n = 9`) | **`66.52 MB`** | — | Median peak RSS |
+| Benchmark | Pre-Sprint (`v2.3.0`) | Current (`v2.5.1`) | Speedup / Delta |
+|---|---:|---:|---:|
+| `RuntimeService.manager_get` (3 varbinds, `n = 25`) | `11.944 ms` (`83.7 req/s`) | **`0.230 ms`** (**`4,348 req/s`**) | **51.9×** |
+| `RuntimeService.manager_get_bulk` (`r = 20`, `n = 25`) | `17.692 ms` (`56.5 req/s`) | **`0.662 ms`** (**`1,511 req/s`**) | **26.7×** |
+| `RuntimeService.manager_walk` (105 OIDs, `n = 20`) | `148.802 ms` (`706 OIDs/s`) | **`8.420 ms`** (**`12,470 OIDs/s`**) | **17.7×** |
+| 20× concurrent `manager_get` (`n = 15`) | `506.348 ms` (`39.5 req/s`) | **`10.042 ms`** (**`1,992 req/s`**) | **50.4×** |
+| Cold `.tsmi` MIB compile (7 MIBs, warm Lark, `n = 5`) | `888.924 ms` | **`126.207 ms`** | **7.0×** |
+| Bundle load (`eager` → `lazy`, `n = 25`) | `10.970 ms` | **`1.836 ms`** | **6.0×** |
+| `import trishul_snmp` (cold, `n = 9`) | `205.601 ms` | **`19.239 ms`** | **10.7×** |
+| `import trishul_smi` (cold, `n = 9`) | `192.178 ms` | **`26.986 ms`** | **7.1×** |
+| `import app.main` Peak RSS (`n = 9`) | `72.63 MB` | **`66.29 MB`** | **`-6.34 MB` (-8.7%)** |
 
-> Loopback timings isolate backend and SNMP wire performance without browser or WAN latency. Extended methodology and architecture notes live in [docs/benchmarks.md](docs/benchmarks.md).
+> Loopback medians isolate backend and SNMP wire performance without browser or WAN latency. Extended methodology and architecture notes live in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Trishul SNMP Stack
 
