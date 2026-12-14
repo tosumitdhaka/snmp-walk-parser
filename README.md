@@ -80,7 +80,7 @@ Seven focused workspaces in a light/dark React 19 UI with `⌘K` / `Ctrl+K` Comm
 | **Simulator** | UDP responder (`1061/udp`), JSON custom OID override editor with MIB OID picker, startup warnings, and exportable live traffic log |
 | **Walk & Parse** | Root OID / symbol typeahead, flat/grouped/raw result tables, column sorting, inline search, walk cancellation, history, and JSON/CSV/TSV export |
 | **Traps** | Listener (`1162/udp`), live-filtered trap catalog templates, varbind builder, Trap/Inform sending with ACK checks, paginated stream, replay overrides, and offline BER decoder |
-| **MIB Browser** | Dual By-Module / By-OID trees (depth `1..5`), symbol/OID resolution, formatted SMI constraint badges (`range`, `size`, `enums`, `bits`), and detail inspector |
+| **MIB Browser** | Dual By-Module / By-OID trees (depth 1–5), symbol/OID resolution, formatted SMI constraint badges (`range`, `size`, `enums`, `bits`), and detail inspector |
 | **MIB Manager** | Single-button upload with pre-flight non-MIB rejection, per-file add/remove, strict or permissive SMIv2 compilation (`mib_permissive_mode`), auto dependency fetch, per-module compile errors, content-hash bundle diffs, and one-click rollback |
 | **Settings** | 4-section left-rail configuration: credential rotation with strength meter, persisted app defaults, configurable MIB upload limits, `@mib@` remote source validation, and stats reset/export |
 
@@ -136,19 +136,19 @@ flowchart LR
 
 Apples-to-apples comparison between the last pre-sprint release (**`v2.3.0`**, 2026-11-22, `trishul-smi 0.5.3` / `trishul-snmp 0.6.2`) and current **`v2.5.1`** (`trishul-smi 0.6.0` / `trishul-snmp 0.7.2`, `InProcessMibProvider`, `SnmpClientPool` on 1 shared UDP socket, lazy `.tsmi` loading, debounced WS stats, and SQLite WAL). Both versions were measured back-to-back on the same host (Linux 6.12 x86_64, 2 vCPU, Python 3.11.2) against the suite's 7 bundled starter MIBs and 108-object loopback UDP responder (`127.0.0.1`):
 
-| Benchmark | Pre-Sprint (`v2.3.0`) | Current (`v2.5.1`) | Speedup / Delta |
-|---|---:|---:|---:|
-| `RuntimeService.manager_get` (3 varbinds, `n = 25`) | `11.944 ms` (`83.7 req/s`) | **`0.230 ms`** (**`4,348 req/s`**) | **51.9×** |
-| `RuntimeService.manager_get_bulk` (`r = 20`, `n = 25`) | `17.692 ms` (`56.5 req/s`) | **`0.662 ms`** (**`1,511 req/s`**) | **26.7×** |
-| `RuntimeService.manager_walk` (105 OIDs, `n = 20`) | `148.802 ms` (`706 OIDs/s`) | **`8.420 ms`** (**`12,470 OIDs/s`**) | **17.7×** |
-| 20× concurrent `manager_get` (`n = 15`) | `506.348 ms` (`39.5 req/s`) | **`10.042 ms`** (**`1,992 req/s`**) | **50.4×** |
-| Cold `.tsmi` MIB compile (7 MIBs, warm Lark, `n = 5`) | `888.924 ms` | **`126.207 ms`** | **7.0×** |
-| Bundle load (`eager` → `lazy`, `n = 25`) | `10.970 ms` | **`1.836 ms`** | **6.0×** |
-| `import trishul_snmp` (cold, `n = 9`) | `205.601 ms` | **`19.239 ms`** | **10.7×** |
-| `import trishul_smi` (cold, `n = 9`) | `192.178 ms` | **`26.986 ms`** | **7.1×** |
-| `import app.main` Peak RSS (`n = 9`) | `72.63 MB` | **`66.29 MB`** | **`-6.34 MB` (-8.7%)** |
+| Workload | Pre-Sprint (v2.3.0) | Current (v2.5.1) | v2.5.1 Throughput | Speedup |
+|---|---:|---:|---:|---:|
+| SNMP GET (3 varbinds) | 11.9 ms | **0.23 ms** | 4,348 req/s | **51.9×** |
+| SNMP GETBULK (20 repetitions) | 17.7 ms | **0.66 ms** | 1,511 req/s | **26.7×** |
+| SNMP Walk (105 OIDs) | 148.8 ms | **8.42 ms** | 12,470 OIDs/s | **17.7×** |
+| 20× Concurrent GET | 506.3 ms | **10.0 ms** | 1,992 req/s | **50.4×** |
+| Cold `.tsmi` Compile (7 MIBs) | 889 ms | **126.2 ms** | — | **7.0×** |
+| Bundle Load (eager → lazy) | 11.0 ms | **1.84 ms** | — | **6.0×** |
+| Cold `import trishul_snmp` | 205.6 ms | **19.2 ms** | — | **10.7×** |
+| Cold `import trishul_smi` | 192.2 ms | **27.0 ms** | — | **7.1×** |
+| FastAPI App Peak RSS (`app.main`) | 72.6 MB | **66.3 MB** | — | **−8.7%** |
 
-> Loopback medians isolate backend and SNMP wire performance without browser or WAN latency. Extended methodology and architecture notes live in [docs/benchmarks.md](docs/benchmarks.md).
+> *Methodology:* Medians over n = 25 (`RuntimeService.manager_get`, `manager_get_bulk`, bundle load), n = 20 (`manager_walk`), n = 15 (20× concurrent `manager_get`), n = 9 (cold imports and `app.main` RSS; −6.3 MB delta), and n = 5 (warm-Lark `.tsmi` compile). Loopback medians isolate backend and SNMP wire performance without browser or WAN latency; pre-sprint throughputs were 83.7 req/s (GET), 56.5 req/s (GETBULK), 706 OIDs/s (walk), and 39.5 req/s (20× concurrent). Extended methodology lives in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Trishul SNMP Stack
 
