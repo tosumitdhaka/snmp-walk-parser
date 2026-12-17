@@ -45,14 +45,11 @@ Once `http://localhost:8980/api/health` returns `{"status":"ok",...}`:
 
 Stop and clean up anytime with `docker stop trishul-lab`.
 
-<details>
-<summary>Watch the first walk (14-second GIF)</summary>
+[![Play the one-minute Trishul SNMP Suite local lab demo](./assets/snmp-suite-local-lab-poster.webp)](./assets/snmp-suite-local-lab.mp4?raw=true)
 
-![The Suite sets sysName to lab-switch-01, starts the local simulator, then returns lab-switch-01 in the walk results.](./assets/snmp-suite-first-walk.gif)
+[Watch or download the full demo (1 minute, MP4)](./assets/snmp-suite-local-lab.mp4?raw=true)
 
-Recorded in Trishul SNMP Suite v2.5.1 against the built-in SNMPv2c simulator on loopback. This run returned 14 entries from the system subtree. The `sysName.0` entry had the expected value, `lab-switch-01`.
-
-</details>
+Recorded in Trishul SNMP Suite v2.5.1 on loopback, without external hardware. The demo sets `sysName.0` to `lab-switch-01`, walks 14 entries from the system subtree, then sends and verifies a `coldStart` test trap.
 
 ### 2. Persistent Self-Hosted Deployment
 
