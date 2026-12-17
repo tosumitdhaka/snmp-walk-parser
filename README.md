@@ -22,7 +22,11 @@
 
 </div>
 
-<img src="./assets/cover.svg" alt="Trishul SNMP Suite" width="100%" />
+<img src="./assets/snmp-suite-first-walk.gif" alt="In Trishul SNMP Suite v2.5.1, set sysName to lab-switch-01, start the local simulator, and verify the name in the walk results." width="100%" />
+
+[Download the full lab demo (1 minute · MP4)](./assets/snmp-suite-local-lab.mp4?raw=true)
+
+The GIF shows the local SNMPv2c walk returning 14 system entries. The full video also shows sending and decoding a `coldStart` test trap. No external device is needed.
 
 **Trishul SNMP Suite** is a single-container, zero-Net-SNMP workbench for compiling and versioning vendor MIBs, browsing OID trees, simulating UDP SNMP agents, walking and parsing live subtrees, and receiving, replaying, or decoding traps and informs—built on FastAPI, React 19, `trishul-smi`, and `trishul-snmp`, and split into two embeddable backend packages (`trishul-mib-manager` and `trishul-snmp-lab`) with full PostgreSQL parity.
 
@@ -44,12 +48,6 @@ Once `http://localhost:8980/api/health` returns `{"status":"ok",...}`:
 3. In **Walk & Parse**, select **Local Sim**, set **Root OID / Symbol** to `1.3.6.1.2.1.1`, and click **Run Walk** to see `lab-switch-01` resolved against the active MIB bundle.
 
 Stop and clean up anytime with `docker stop trishul-lab`.
-
-[![Play the one-minute Trishul SNMP Suite local lab demo](./assets/snmp-suite-local-lab-poster.webp)](./assets/snmp-suite-local-lab.mp4?raw=true)
-
-[Watch or download the full demo (1 minute, MP4)](./assets/snmp-suite-local-lab.mp4?raw=true)
-
-Recorded in Trishul SNMP Suite v2.5.1 on loopback, without external hardware. The demo sets `sysName.0` to `lab-switch-01`, walks 14 entries from the system subtree, then sends and verifies a `coldStart` test trap.
 
 ### 2. Persistent Self-Hosted Deployment
 
