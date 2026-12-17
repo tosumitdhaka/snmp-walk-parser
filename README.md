@@ -22,7 +22,11 @@
 
 </div>
 
-<img src="./assets/cover.svg" alt="Trishul SNMP Suite" width="100%" />
+<img src="./assets/snmp-suite-first-walk.gif" alt="In Trishul SNMP Suite v2.5.1, set sysName to lab-switch-01, start the local simulator, and verify the name in the walk results." width="100%" />
+
+[Download the full lab demo (1 minute · MP4)](./assets/snmp-suite-local-lab.mp4?raw=true)
+
+The GIF shows the local SNMPv2c walk returning 14 system entries. The full video also shows sending and decoding a `coldStart` test trap. No external device is needed.
 
 **Trishul SNMP Suite** is a single-container, zero-Net-SNMP workbench for compiling and versioning vendor MIBs, browsing OID trees, simulating UDP SNMP agents, walking and parsing live subtrees, and receiving, replaying, or decoding traps and informs—built on FastAPI, React 19, `trishul-smi`, and `trishul-snmp`, and split into two embeddable backend packages (`trishul-mib-manager` and `trishul-snmp-lab`) with full PostgreSQL parity.
 
@@ -83,8 +87,6 @@ Seven focused workspaces in a light/dark React 19 UI with `⌘K` / `Ctrl+K` Comm
 | **MIB Browser** | Dual By-Module / By-OID trees (depth 1–5), symbol/OID resolution, formatted SMI constraint badges (`range`, `size`, `enums`, `bits`), and detail inspector |
 | **MIB Manager** | Single-button upload with pre-flight non-MIB rejection, per-file add/remove, strict or permissive SMIv2 compilation (`mib_permissive_mode`), auto dependency fetch, per-module compile errors, content-hash bundle diffs, and one-click rollback |
 | **Settings** | 4-section left-rail configuration: credential rotation with strength meter, persisted app defaults, configurable MIB upload limits, `@mib@` remote source validation, and stats reset/export |
-
-![Trishul SNMP Suite Demo](./assets/trishul_snmp_demo.gif)
 
 <details>
 <summary>UI Screenshots (all workspaces)</summary>
