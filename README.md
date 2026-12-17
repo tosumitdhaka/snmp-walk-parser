@@ -45,6 +45,15 @@ Once `http://localhost:8980/api/health` returns `{"status":"ok",...}`:
 
 Stop and clean up anytime with `docker stop trishul-lab`.
 
+<details>
+<summary>Watch the first walk (14-second GIF)</summary>
+
+![The Suite sets sysName to lab-switch-01, starts the local simulator, then returns lab-switch-01 in the walk results.](./assets/snmp-suite-first-walk.gif)
+
+Recorded in Trishul SNMP Suite v2.5.1 against the built-in SNMPv2c simulator on loopback. This run returned 14 entries from the system subtree. The `sysName.0` entry had the expected value, `lab-switch-01`.
+
+</details>
+
 ### 2. Persistent Self-Hosted Deployment
 
 For persistent MIB bundles, settings, and exposed UDP ports (`1061/udp` simulator, `1162/udp` trap receiver), use the installer or [`docker-compose.yml`](docker-compose.yml):
@@ -83,8 +92,6 @@ Seven focused workspaces in a light/dark React 19 UI with `⌘K` / `Ctrl+K` Comm
 | **MIB Browser** | Dual By-Module / By-OID trees (depth 1–5), symbol/OID resolution, formatted SMI constraint badges (`range`, `size`, `enums`, `bits`), and detail inspector |
 | **MIB Manager** | Single-button upload with pre-flight non-MIB rejection, per-file add/remove, strict or permissive SMIv2 compilation (`mib_permissive_mode`), auto dependency fetch, per-module compile errors, content-hash bundle diffs, and one-click rollback |
 | **Settings** | 4-section left-rail configuration: credential rotation with strength meter, persisted app defaults, configurable MIB upload limits, `@mib@` remote source validation, and stats reset/export |
-
-![Trishul SNMP Suite Demo](./assets/trishul_snmp_demo.gif)
 
 <details>
 <summary>UI Screenshots (all workspaces)</summary>
