@@ -320,15 +320,20 @@ class BundleService:
 
                 async def _run_compile():
                     if use_http:
-                        from app.services.app_settings import validate_remote_sources
+                        from app.services.app_settings import validate_remote_url
                         from trishul_smi import HttpReader
 
-                        _validated, ssrf_error = validate_remote_sources(
-                            list(config.sources),
-                            fail_closed_on_dns_error=True,
-                        )
-                        if ssrf_error is not None:
-                            raise BundleServiceError(ssrf_error)
+                        for source in list(config.sources):
+                            if "@mib@" not in str(source):
+                                raise BundleServiceError(
+                                    f"Remote source '{source}' must include the '@mib@' placeholder."
+                                )
+                            ssrf_error = validate_remote_url(
+                                str(source),
+                                fail_closed_on_dns_error=True,
+                            )
+                            if ssrf_error is not None:
+                                raise BundleServiceError(ssrf_error)
 
                         async with HttpReader(*config.sources) as http:
                             compiler.add_reader(http)
