@@ -1392,7 +1392,8 @@ class RuntimeService:
                 except Exception:
                     resolve_mibs = True
                 event_payload["resolve_mibs"] = resolve_mibs
-                decorated_event = self._persist_event(
+                decorated_event = await asyncio.to_thread(
+                    self._persist_event,
                     event_payload=event_payload,
                     bundle_set_id=self._listener_binding.bundle_set_id if self._listener_binding is not None else None,
                 )
