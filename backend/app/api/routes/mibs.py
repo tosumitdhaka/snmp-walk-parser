@@ -170,8 +170,14 @@ def get_mib_objects(
             continue
         matches.append(node)
 
-    matches.sort(key=lambda n: browser_service.search_rank(n, needle))
-    return {"objects": [_object_payload(n) for n in matches[:limit]]}
+    import heapq
+
+    top_matches = heapq.nsmallest(
+        limit,
+        matches,
+        key=lambda n: browser_service.search_rank(n, needle),
+    )
+    return {"objects": [_object_payload(n) for n in top_matches]}
 
 
 @router.get("/mibs/resolve")

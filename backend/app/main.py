@@ -309,7 +309,7 @@ def create_app() -> FastAPI:
                   </body>
                 </html>
                 """
-            return HTMLResponse(html.replace("__VERSION__", version))
+            return HTMLResponse(html.replace("__VERSION__", __import__("html").escape(str(version))))
 
     return application
 
