@@ -10,9 +10,9 @@ This document records the verified end-to-end performance benchmarks for **Trish
 
 | Benchmark | Before (`v2.3.0`) | Upgrade-Only (`0.5.5`/`0.7.2`) | After (`v2.4.0` + `0.6.0`/`0.7.2`) | Speedup (`v2.3.0 → v2.4.0`) |
 |---|---:|---:|---:|---:|
-| `import trishul_snmp` (cold) | `57.066 ms` | `2.579 ms` | **`3.011 ms`** | **18.95×** |
-| `import trishul_smi` (cold) | `64.243 ms` | `2.900 ms` | **`3.203 ms`** | **20.06×** |
-| `import app.main` (FastAPI startup) | `678.525 ms` (`84.27 MB` RSS) | `639.286 ms` (`84.82 MB` RSS) | **`587.799 ms`** (`77.16 MB` RSS) | **1.15×** (`-7.11 MB` RSS) |
+| `import trishul_snmp` (cold) | 57.066 ms | 2.579 ms | **3.011 ms** | **18.95×** |
+| `import trishul_smi` (cold) | 64.243 ms | 2.900 ms | **3.203 ms** | **20.06×** |
+| `import app.main` (FastAPI startup) | 678.525 ms (84.27 MB RSS) | 639.286 ms (84.82 MB RSS) | **587.799 ms** (77.16 MB RSS) | **1.15×** (-7.11 MB RSS) |
 | Cold MIB compile (warm Lark, cold `.tsmi`) | `235.191 ms` | `139.085 ms` | **`95.310 ms`** | **2.47×** |
 | Bundle load (`eager` → `lazy`) | `2.937 ms` (eager) | `1.036 ms` (lazy) | **`1.011 ms`** (lazy) | **2.91×** |
 | `RuntimeService.manager_get` (3 varbinds) | `6.926 ms` (`144.4 req/s`) | `7.866 ms` (`127.1 req/s`) | **`0.772 ms`** (`1,295.3 req/s`) | **8.97×** |
@@ -97,24 +97,24 @@ All latency values in the tables below are medians unless labeled otherwise (`p9
 
 ## Why `v2.4.0` Unlocked the 7–9× Runtime Speedup
 
-The **Upgrade-Only** column demonstrates an important engineering lesson: upgrading `trishul-smi` (`0.5.3 → 0.5.5` and now `0.6.0`) and `trishul-snmp` (`0.6.2 → 0.7.2`) immediately dropped cold library imports by **~19–20×** (`57–64 ms → 3.0–3.2 ms`) and warm-Lark compilation by **2.47×**, yet **did not improve live `RuntimeService` latency on its own** (`6.926 ms → 7.866 ms` on `manager_get`, `17.257 ms → 18.758 ms` on `manager_walk`).
+The **Upgrade-Only** column demonstrates an important engineering lesson: upgrading `trishul-smi` (0.5.3 → 0.5.5 and now 0.6.0) and `trishul-snmp` (0.6.2 → 0.7.2) immediately dropped cold library imports by **~19–20×** (57–64 ms → 3.0–3.2 ms) and warm-Lark compilation by **2.47×**, yet **did not improve live `RuntimeService` latency on its own** (6.926 ms → 7.866 ms on `manager_get`, 17.257 ms → 18.758 ms on `manager_walk`).
 
 Suite-side overhead completely masked upstream `trishul-snmp 0.7.2` wire speed until `v2.4.0` eliminated five bottlenecks across the backend:
 
-1. **Eliminated per-call disk `load_bundle()` (`RT-01`)**: Previously, `RuntimeService._load_active_bundle()` deserialized the active `.tsmi` bundle from disk on every SNMP request (~`3 ms` of pure I/O and deserialization per call). `v2.4.0` reuses the in-memory `MibBundle` singleton from `backend/app/services/bundle_state.py`, invalidating only when `active_bundle_id` changes.
-2. **Adopted `SnmpClientPool` (`RT-02`)**: Replaced per-request `async with V2cManager(...)` socket creation and teardown with a managed `SnmpClientPool` that multiplexes concurrent requests over a single shared UDP socket (`socket_count = 1`), cutting 20× concurrent GET batch latency from `61.509 ms` to `3.542 ms` (**17.37× faster**).
-3. **Debounced stats broadcasts on the responder and WebSocket path (`API-01`)**: Previously, every incoming SNMP packet on the simulator responder triggered immediate stats/telemetry fan-out on the event loop, throttling even direct reused `V2cManager` requests against the local responder to ~`2.7–3.1 ms` per packet. Debouncing broadcasts and running concurrent bounded WS fan-out unlocked the responder to `0.181 ms` median (`5,524.9 req/s`).
+1. **Eliminated per-call disk `load_bundle()` (`RT-01`)**: Previously, `RuntimeService._load_active_bundle()` deserialized the active `.tsmi` bundle from disk on every SNMP request (~3 ms of pure I/O and deserialization per call). `v2.4.0` reuses the in-memory `MibBundle` singleton from `backend/app/services/bundle_state.py`, invalidating only when `active_bundle_id` changes.
+2. **Adopted `SnmpClientPool` (`RT-02`)**: Replaced per-request `async with V2cManager(...)` socket creation and teardown with a managed `SnmpClientPool` that multiplexes concurrent requests over a single shared UDP socket (`socket_count = 1`), cutting 20× concurrent GET batch latency from 61.509 ms to 3.542 ms (**17.37× faster**).
+3. **Debounced stats broadcasts on the responder and WebSocket path (`API-01`)**: Previously, every incoming SNMP packet on the simulator responder triggered immediate stats/telemetry fan-out on the event loop, throttling even direct reused `V2cManager` requests against the local responder to ~2.7–3.1 ms per packet. Debouncing broadcasts and running concurrent bounded WS fan-out unlocked the responder to 0.181 ms median (5,524.9 req/s).
 4. **SQLite WAL mode & throttled session touches (`DB-01`)**: Enabled `PRAGMA journal_mode=WAL`, `PRAGMA busy_timeout=5000`, `PRAGMA synchronous=NORMAL`, and `PRAGMA foreign_keys=ON`, combined with throttled session activity writes so high-rate SNMP and trap workloads no longer stall on SQLite write locks.
-5. **Lazy imports & lazy bundle loading (`RT-04`)**: Combined `trishul-smi 0.6.0` / `trishul-snmp 0.7.2` lazy top-level imports with `load_bundle(path, lazy=True)` at lifespan startup and bundle activation, reducing FastAPI startup (`import app.main`) by `90.7 ms` (`678.525 ms → 587.799 ms`), peak RSS by `7.11 MB` (`84.27 MB → 77.16 MB`), and bundle load time by **2.91×** (`2.937 ms → 1.011 ms`).
+5. **Lazy imports & lazy bundle loading (`RT-04`)**: Combined `trishul-smi 0.6.0` / `trishul-snmp 0.7.2` lazy top-level imports with `load_bundle(path, lazy=True)` at lifespan startup and bundle activation, reducing FastAPI startup (`import app.main`) by 90.7 ms (678.525 ms → 587.799 ms), peak RSS by 7.11 MB (84.27 MB → 77.16 MB), and bundle load time by **2.91×** (2.937 ms → 1.011 ms).
 
 ## `v2.5.0` Loopback Verification (`InProcessMibProvider`)
 
-A follow-up loopback verification on `v2.5.0` (`release/v2.5.0-modularization`) confirmed that wiring `trishul-snmp-lab`'s `RuntimeService` directly to `InProcessMibProvider` eliminated remaining per-call bundle-lookup overhead on the same `67`-object localhost agent (`n = 20` measured iterations after `3` warmups):
+A follow-up loopback verification on `v2.5.0` (`release/v2.5.0-modularization`) confirmed that wiring `trishul-snmp-lab`'s `RuntimeService` directly to `InProcessMibProvider` eliminated remaining per-call bundle-lookup overhead on the same 67-object localhost agent (n = 20 measured iterations after 3 warmups):
 
-| Operation (`67`-object localhost agent, `n = 20`, `3` warmups) | `v2.4.0` Baseline | `v2.5.0` (`InProcessMibProvider`) | Speedup (`v2.4.0 → v2.5.0`) |
+| Operation (67-object localhost agent, n = 20, 3 warmups) | `v2.4.0` Baseline | `v2.5.0` (`InProcessMibProvider`) | Speedup (`v2.4.0 → v2.5.0`) |
 |---|---:|---:|---:|
-| `RuntimeService.manager_get` | `0.772 ms` (`1,295.3 req/s`, p95 `0.921 ms`) | **`0.294 ms`** (**`3,405.1 req/s`**, p95 `0.359 ms`) | **2.63×** |
-| `RuntimeService.manager_walk` | `2.284 ms` (`437.8 walks/s`, p95 `2.363 ms`) | **`1.988 ms`** (**`503.1 walks/s`**, p95 `2.063 ms`) | **1.15×** |
+| `RuntimeService.manager_get` | 0.772 ms (1,295.3 req/s, p95 0.921 ms) | **0.294 ms** (**3,405.1 req/s**, p95 0.359 ms) | **2.63×** |
+| `RuntimeService.manager_walk` | 2.284 ms (437.8 walks/s, p95 2.363 ms) | **1.988 ms** (**503.1 walks/s**, p95 2.063 ms) | **1.15×** |
 
 ## Unreleased Backend Optimization Benchmarks (#84, #87)
 

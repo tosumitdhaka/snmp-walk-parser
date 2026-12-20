@@ -220,6 +220,10 @@ class ShellMibMutationService:
                         self.prune_empty_upload_dirs(path.parent)
                     except OSError:
                         pass
+                try:
+                    self.prune_empty_upload_dirs(target_dir)
+                except OSError:
+                    pass
             self.reset_source_caches()
 
         mib_names = self.compile_target_mib_names(selected_targets)
