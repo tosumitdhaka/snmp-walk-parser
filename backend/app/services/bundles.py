@@ -320,7 +320,15 @@ class BundleService:
 
                 async def _run_compile():
                     if use_http:
+                        from app.services.app_settings import validate_remote_sources
                         from trishul_smi import HttpReader
+
+                        _validated, ssrf_error = validate_remote_sources(
+                            list(config.sources),
+                            fail_closed_on_dns_error=True,
+                        )
+                        if ssrf_error is not None:
+                            raise BundleServiceError(ssrf_error)
 
                         async with HttpReader(*config.sources) as http:
                             compiler.add_reader(http)
