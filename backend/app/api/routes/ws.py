@@ -76,7 +76,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.close(code=1008, reason="Origin not allowed")
         return
 
-    token, _subprotocol = _extract_ws_token(websocket)
+    token, accepted_subprotocol = _extract_ws_token(websocket)
     session_service = SessionService()
     valid, _username, reason = await asyncio.to_thread(
         session_service.validate_token,
@@ -89,7 +89,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.close(code=4001, reason=reason or "Unauthorized")
         return
 
-    await ws_manager.connect(websocket, token=str(token))
+    if accepted_subprotocol:
+        await ws_manager.connect(websocket, token=str(token), subprotocol=accepted_subprotocol)
+    else:
+        await ws_manager.connect(websocket, token=str(token))
 
     try:
         await ws_manager.send_to(websocket, await build_full_state())

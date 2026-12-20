@@ -156,18 +156,13 @@ def validate_remote_sources(
             return [], (
                 f"Remote source '{value}' must include the '@mib@' placeholder."
             )
-        parsed = urlparse(value)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
-            return [], f"Remote source '{value}' must be an http(s) URL."
-        if parsed.username or parsed.password:
-            return [], f"Remote source '{value}' must not embed credentials."
-        if not allow_private:
-            ssrf_error = _check_ssrf_host(
-                parsed.hostname,
-                fail_closed_on_dns_error=fail_closed_on_dns_error,
-            )
-            if ssrf_error is not None:
-                return [], f"Remote source '{value}' {ssrf_error}"
+        error = validate_remote_url(
+            value,
+            allow_private=allow_private,
+            fail_closed_on_dns_error=fail_closed_on_dns_error,
+        )
+        if error is not None:
+            return [], error.replace("Remote URL ", "Remote source ", 1)
         normalized.append(value)
     return normalized, None
 

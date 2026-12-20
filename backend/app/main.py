@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html as html_lib
 import logging
 import os
 import sys
@@ -309,7 +310,7 @@ def create_app() -> FastAPI:
                   </body>
                 </html>
                 """
-            return HTMLResponse(html.replace("__VERSION__", __import__("html").escape(str(version))))
+            return HTMLResponse(html.replace("__VERSION__", html_lib.escape(str(version))))
 
     return application
 

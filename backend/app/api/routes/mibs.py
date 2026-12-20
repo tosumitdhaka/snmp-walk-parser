@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import heapq
 import json
 from typing import Any
 
@@ -169,8 +170,6 @@ def get_mib_objects(
         if needle not in name and needle not in f"{node.module}::{node.name}".lower() and needle not in (node.module or "").lower():
             continue
         matches.append(node)
-
-    import heapq
 
     top_matches = heapq.nsmallest(
         limit,

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
@@ -103,11 +104,15 @@ class EventHistoryService:
         return decorated
 
     _PRUNE_CHECK_INTERVAL = 100
-    _write_counter = 0
+    _write_counters_lock = threading.Lock()
+    _write_counters: dict[str, int] = {}
 
     def _maybe_prune(self, max_rows: int) -> int:
-        type(self)._write_counter += 1
-        if type(self)._write_counter % self._PRUNE_CHECK_INTERVAL != 0:
+        key = str(self.settings.database_url)
+        with type(self)._write_counters_lock:
+            count = type(self)._write_counters.get(key, 0) + 1
+            type(self)._write_counters[key] = count
+        if count % self._PRUNE_CHECK_INTERVAL != 0:
             return 0
         return self.prune_old_events(max_rows)
 
