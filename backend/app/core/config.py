@@ -79,6 +79,7 @@ class Settings:
             "Bundle-first SNMP lab and operations shell",
         )
         self.session_timeout = int(os.getenv("SESSION_TIMEOUT", "3600"))
+        self.history_max_rows = max(0, int(os.getenv("TRISHUL_HISTORY_MAX_ROWS", "50000")))
         self.log_level = os.getenv("LOG_LEVEL", "INFO")
         self.containerized = _env_flag(os.getenv("TRISHUL_CONTAINER")) or Path("/.dockerenv").exists()
         self.log_destination = _resolve_log_destination(
