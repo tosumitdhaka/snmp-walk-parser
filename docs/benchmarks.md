@@ -116,6 +116,17 @@ A follow-up loopback verification on `v2.5.0` (`release/v2.5.0-modularization`) 
 | `RuntimeService.manager_get` | `0.772 ms` (`1,295.3 req/s`, p95 `0.921 ms`) | **`0.294 ms`** (**`3,405.1 req/s`**, p95 `0.359 ms`) | **2.63×** |
 | `RuntimeService.manager_walk` | `2.284 ms` (`437.8 walks/s`, p95 `2.363 ms`) | **`1.988 ms`** (**`503.1 walks/s`**, p95 `2.063 ms`) | **1.15×** |
 
+## Unreleased Backend Optimization Benchmarks (#84, #87)
+
+Measured on Linux (Python 3.11.2) comparing clean `main` baseline against the PR branch:
+
+| Workload | Baseline (main) | PR Branch | Speedup |
+|---|---:|---:|---:|
+| Filtered OID index (`get_oid_tree`, 2,000 nodes, 50 calls) | 42.35 ms | **29.40 ms** | **1.44×** |
+| `/api/mibs/objects` top-25 ranking (5,000 nodes, 50 queries) | 328.74 ms | **295.79 ms** | **1.11×** |
+| Uploaded MIB source count (`rglob`, 200 files, 50 calls) | 56.66 ms | **1.67 ms** | **33.93×** |
+| Event-loop max lag during `save_custom_data` (25 ms `fsync`) | 46.07 ms | **2.96 ms** | **15.56×** |
+
 ## Future Optimization Reference / Backlog
 
 The following optimizations are tracked for post-`v2.4.0` releases:
