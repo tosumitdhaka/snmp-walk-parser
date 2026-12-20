@@ -1,11 +1,14 @@
 """Simulator lifecycle, custom data, and activity log service."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import tempfile
 import threading
+import weakref
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from app.core.config import Settings
@@ -24,6 +27,18 @@ class SimulatorError(RuntimeError):
 
 
 _CUSTOM_DATA_LOCK = threading.Lock()
+_CUSTOM_DATA_ASYNC_LOCKS: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, asyncio.Lock
+] = weakref.WeakKeyDictionary()
+
+
+def _get_custom_data_async_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = _CUSTOM_DATA_ASYNC_LOCKS.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        _CUSTOM_DATA_ASYNC_LOCKS[loop] = lock
+    return lock
 
 
 def _log(message: str, settings: Settings, *, level: str = "INFO") -> None:
@@ -596,7 +611,6 @@ def _restore_custom_data(path: Path, existed: bool, previous_bytes: bytes | None
 async def save_custom_data(
     payload: Any, *, settings: Settings, runtime_service
 ) -> dict[str, Any]:
-    import asyncio
     from app.services.bundle_state import get_bundle
     from app.services.runtime import RuntimeServiceError
     if not isinstance(payload, dict):
@@ -616,20 +630,21 @@ async def save_custom_data(
     merged_objects = list(obj_map.values())
     path = settings.config_dir / "custom_data.json"
     serialized = json.dumps(payload, indent=2, sort_keys=True) + "\n"
-    try:
-        existed, previous_bytes = await asyncio.to_thread(
-            _write_custom_data_atomic,
-            path,
-            serialized,
-        )
-    except OSError as exc:
-        raise SimulatorError(f"Failed to persist custom data: {exc}") from exc
-    try:
-        await runtime_service.set_responder_objects(objects=merged_objects, replace=True)
-    except RuntimeServiceError as exc:
-        await asyncio.to_thread(_restore_custom_data, path, existed, previous_bytes)
-        _log(f"Failed to apply custom simulator data: {exc}", settings, level="ERROR")
-        raise SimulatorError(str(exc)) from exc
+    async with _get_custom_data_async_lock():
+        try:
+            existed, previous_bytes = await asyncio.to_thread(
+                _write_custom_data_atomic,
+                path,
+                serialized,
+            )
+        except OSError as exc:
+            raise SimulatorError(f"Failed to persist custom data: {exc}") from exc
+        try:
+            await runtime_service.set_responder_objects(objects=merged_objects, replace=True)
+        except RuntimeServiceError as exc:
+            await asyncio.to_thread(_restore_custom_data, path, existed, previous_bytes)
+            _log(f"Failed to apply custom simulator data: {exc}", settings, level="ERROR")
+            raise SimulatorError(str(exc)) from exc
     n = len(payload)
     _log(f"Custom simulator data saved with {n} override{'s' if n != 1 else ''}.", settings)
     await broadcast_stats(settings=settings)

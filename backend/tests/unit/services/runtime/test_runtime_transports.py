@@ -363,9 +363,13 @@ def test_runtime_service_contracts_cover_responder_manager_and_notifications(
             communities=["public"],
         )
         assert listener["listener"]["running"] is True
-        await asyncio.sleep(0.01)
-
+        # _run_listener persists events via asyncio.to_thread(), which can take
+        # longer than 10 ms under coverage instrumentation or CI load.
+        deadline = asyncio.get_running_loop().time() + 2.0
         events = await service.list_notification_events(limit=10)
+        while events["total"] == 0 and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.01)
+            events = await service.list_notification_events(limit=10)
         assert events["total"] == 1
         assert events["items"][0]["notification_name"] == "IF-MIB::linkDown"
 

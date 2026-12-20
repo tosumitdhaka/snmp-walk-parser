@@ -4,7 +4,6 @@ import asyncio
 import json
 import socket
 import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -189,22 +188,38 @@ def test_app_settings_stale_read_does_not_overwrite_fresh_update(isolated_db):
     entered_load = threading.Event()
     proceed_load = threading.Event()
     orig_resolved = svc._resolved_values
+    stale_snapshot: list[dict] = []
 
-    # Simulate an in-flight stale read capturing the old generation
-    cache_key = settings.database_url
-    with app_settings._SETTINGS_CACHE_LOCK:
-        stale_global = app_settings._SETTINGS_GLOBAL_GENERATION
-        stale_key = app_settings._SETTINGS_CACHE_GENERATION.get(cache_key, 0)
+    def _delayed_load(*args, **kwargs):
+        data = orig_resolved(*args, **kwargs)
+        entered_load.set()
+        proceed_load.wait(timeout=2.0)
+        return data
 
-    # Commit a newer update
+    # Start a stale reader thread that captures the old value (10) and pauses
+    # before writing back to the cache.
+    orig_method = svc._resolved_values
+    svc._resolved_values = _delayed_load  # type: ignore[method-assign]
+
+    def _reader():
+        stale_snapshot.append(svc._cached_or_load_values())
+
+    t = threading.Thread(target=_reader)
+    t.start()
+    assert entered_load.wait(timeout=2.0)
+
+    # Restore original loader and commit a fresh update (42) while the stale
+    # reader is paused mid-flight.
+    svc._resolved_values = orig_method  # type: ignore[method-assign]
     svc.update_settings({"overview_refresh_interval_seconds": 42})
 
-    # Verify generations moved forward so a stale writer cannot overwrite cache
-    with app_settings._SETTINGS_CACHE_LOCK:
-        assert (
-            app_settings._SETTINGS_GLOBAL_GENERATION != stale_global
-            or app_settings._SETTINGS_CACHE_GENERATION.get(cache_key, 0) != stale_key
-        )
+    # Release the stale reader; generation guard must prevent it from
+    # overwriting the cache with the stale 10 value.
+    proceed_load.set()
+    t.join(timeout=2.0)
+
+    assert not t.is_alive()
+    assert stale_snapshot[0]["overview_refresh_interval_seconds"] == 10
     assert svc.get_int("overview_refresh_interval_seconds") == 42
 
 
@@ -456,3 +471,100 @@ def test_stats_upload_count_cache_avoids_repeated_rglob(tmp_path, monkeypatch):
     stats_service.invalidate_upload_count_cache()
     assert stats_service._count_uploaded_sources_cached(mib_dir) == 1
     assert scan_calls["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_ws_connect_echoes_negotiated_subprotocol():
+    accepted: list[tuple[tuple, dict]] = []
+
+    class FakeWS:
+        async def accept(self, *args, **kwargs):
+            accepted.append((args, kwargs))
+
+    manager = WebSocketManager()
+    ws_with_proto = FakeWS()
+    await manager.connect(ws_with_proto, token="tok1", subprotocol="bearer.tok1")
+    assert accepted[-1] == ((), {"subprotocol": "bearer.tok1"})
+
+    ws_plain = FakeWS()
+    await manager.connect(ws_plain, token="tok2")
+    assert accepted[-1] == ((), {})
+
+
+def test_bundle_state_set_bundle_invalidates_oid_index_cache():
+    from app.services import bundle_state
+
+    calls = {"iter_objects": 0}
+
+    class FakeBundle:
+        def iter_objects(self, module=None):
+            calls["iter_objects"] += 1
+            return []
+
+        def iter_notifications(self, module=None):
+            return []
+
+    bundle = FakeBundle()
+    browser_service._get_bundle_oid_index(bundle, module=None, type_filter=None)
+    assert calls["iter_objects"] == 1
+
+    bundle_state.set_bundle(bundle, bundle_set_id=1)
+    browser_service._get_bundle_oid_index(bundle, module=None, type_filter=None)
+    assert calls["iter_objects"] == 2
+    bundle_state.set_bundle(None)
+
+
+def test_history_write_counters_isolated_per_database_url():
+    with EventHistoryService._write_counters_lock:
+        EventHistoryService._write_counters.clear()
+
+    svc_a = EventHistoryService.__new__(EventHistoryService)
+    svc_a.settings = SimpleNamespace(database_url="sqlite:///a.db")
+    svc_b = EventHistoryService.__new__(EventHistoryService)
+    svc_b.settings = SimpleNamespace(database_url="sqlite:///b.db")
+
+    svc_a._maybe_prune(100)
+    svc_a._maybe_prune(100)
+    svc_b._maybe_prune(100)
+
+    with EventHistoryService._write_counters_lock:
+        assert EventHistoryService._write_counters["sqlite:///a.db"] == 2
+        assert EventHistoryService._write_counters["sqlite:///b.db"] == 1
+
+
+@pytest.mark.asyncio
+async def test_save_custom_data_serializes_concurrent_calls(tmp_path, monkeypatch):
+    settings = SimpleNamespace(config_dir=tmp_path / "cfg")
+    settings.config_dir.mkdir(parents=True)
+
+    monkeypatch.setattr("app.services.bundle_state.get_bundle", lambda: None)
+    monkeypatch.setattr(simulator_service, "_bundle_objects", lambda _s: [])
+    monkeypatch.setattr(
+        simulator_service,
+        "_runtime_objects_from_custom_data",
+        lambda payload, bundle=None, reject_invalid=True: ([], []),
+    )
+
+    async def _noop_broadcast(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(simulator_service, "broadcast_stats", _noop_broadcast)
+    monkeypatch.setattr(simulator_service, "_log", lambda *args, **kwargs: None)
+
+    active = 0
+    max_active = 0
+
+    class FakeRuntime:
+        async def set_responder_objects(self, *, objects, replace=True):
+            nonlocal active, max_active
+            active += 1
+            max_active = max(max_active, active)
+            await asyncio.sleep(0.05)
+            active -= 1
+
+    rt = FakeRuntime()
+    await asyncio.gather(
+        simulator_service.save_custom_data({"1.3.6.1.2.1.1.1.0": "one"}, settings=settings, runtime_service=rt),
+        simulator_service.save_custom_data({"1.3.6.1.2.1.1.1.0": "two"}, settings=settings, runtime_service=rt),
+    )
+    assert max_active == 1
