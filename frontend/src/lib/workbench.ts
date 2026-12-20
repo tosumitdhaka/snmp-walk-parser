@@ -61,7 +61,11 @@ export function toCsv<T extends Record<string, unknown>>(
   rows: T[],
   columns: Array<{ key: keyof T & string; label: string }>
 ): string {
-  const esc = (value: unknown): string => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const esc = (value: unknown): string => {
+    const raw = String(value ?? '');
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
   const header = columns.map((c) => esc(c.label)).join(',');
   const lines = rows.map((row) => columns.map((c) => esc(row[c.key])).join(','));
   return [header, ...lines].join('\n');
