@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import threading
 import time
 from collections import deque
 from collections.abc import Sequence
@@ -262,6 +263,7 @@ class RuntimeService:
         self._listener_binding: RuntimeBinding | None = None
         self._listener_last_error: str | None = None
 
+        self._recent_events_lock = threading.Lock()
         self._recent_events: deque[dict[str, Any]] = deque(maxlen=EVENT_BUFFER_LIMIT)
         self._simulator_activity: deque[dict[str, Any]] = deque(maxlen=EVENT_BUFFER_LIMIT)
 
@@ -359,14 +361,16 @@ class RuntimeService:
                 configured_rules=None,
                 active_bundle=active_bundle,
             )
-            last_event = self._recent_events[-1] if self._recent_events else None
+            with self._recent_events_lock:
+                last_event = self._recent_events[-1] if self._recent_events else None
+                recent_event_count = len(self._recent_events)
 
         return {
             "active_bundle": active_bundle,
             "responder": responder,
             "notifications": {
                 "listener": listener,
-                "recent_event_count": len(self._recent_events),
+                "recent_event_count": recent_event_count,
                 "last_event": last_event,
             },
         }
@@ -1255,31 +1259,34 @@ class RuntimeService:
         return result
 
     def clear_recent_events(self, *, direction: str | None = None) -> None:
-        if direction is None:
+        with self._recent_events_lock:
+            if direction is None:
+                self._recent_events.clear()
+                return
+            kept = [
+                item for item in self._recent_events
+                if item.get("direction") != direction
+            ]
             self._recent_events.clear()
-            return
-        kept = [
-            item for item in self._recent_events
-            if item.get("direction") != direction
-        ]
-        self._recent_events.clear()
-        self._recent_events.extend(kept)
+            self._recent_events.extend(kept)
 
     def remove_recent_event(self, event_id: int) -> None:
         target_id = int(event_id)
-        kept = [
-            item for item in self._recent_events
-            if item.get("event_id") != target_id and item.get("id") != target_id
-        ]
-        self._recent_events.clear()
-        self._recent_events.extend(kept)
+        with self._recent_events_lock:
+            kept = [
+                item for item in self._recent_events
+                if item.get("event_id") != target_id and item.get("id") != target_id
+            ]
+            self._recent_events.clear()
+            self._recent_events.extend(kept)
 
     async def list_notification_events(self, *, limit: int = 50) -> dict[str, Any]:
         if limit < 1:
             raise RuntimeServiceError("limit must be at least 1")
 
         async with self._lock:
-            items = list(self._recent_events)
+            with self._recent_events_lock:
+                items = list(self._recent_events)
 
         sliced = list(reversed(items[-limit:]))
         return {
@@ -1348,7 +1355,8 @@ class RuntimeService:
             payload_hex=data.hex(),
         )
         async with self._lock:
-            self._recent_events.append(decorated_event)
+            with self._recent_events_lock:
+                self._recent_events.append(decorated_event)
 
         return {
             "active_bundle": active_bundle,
@@ -1398,7 +1406,8 @@ class RuntimeService:
                     bundle_set_id=self._listener_binding.bundle_set_id if self._listener_binding is not None else None,
                 )
                 async with self._lock:
-                    self._recent_events.append(decorated_event)
+                    with self._recent_events_lock:
+                        self._recent_events.append(decorated_event)
                 try:
                     active_bundle = (
                         self._mib_provider.get_active_bundle()[0]
@@ -2287,7 +2296,8 @@ class RuntimeService:
             bundle_set_id=active_bundle["id"] if active_bundle is not None else None,
         )
         async with self._lock:
-            self._recent_events.append(decorated_event)
+            with self._recent_events_lock:
+                self._recent_events.append(decorated_event)
         schedule_stats_broadcast(settings=self.settings)
         return decorated_event
 
