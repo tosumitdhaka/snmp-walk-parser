@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import WebSocket
@@ -21,14 +21,24 @@ STATS_BROADCAST_DEBOUNCE_SECONDS = 0.25
 class ManagedConnection:
     websocket: WebSocket
     token: str
+    send_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class WebSocketManager:
     def __init__(self) -> None:
         self._connections: dict[WebSocket, ManagedConnection] = {}
 
-    async def connect(self, websocket: WebSocket, *, token: str) -> None:
-        await websocket.accept()
+    async def connect(
+        self,
+        websocket: WebSocket,
+        *,
+        token: str,
+        subprotocol: str | None = None,
+    ) -> None:
+        if subprotocol:
+            await websocket.accept(subprotocol=subprotocol)
+        else:
+            await websocket.accept()
         self._connections[websocket] = ManagedConnection(websocket=websocket, token=token)
         logger.debug("WebSocket client connected; active=%d", len(self._connections))
 
@@ -43,22 +53,52 @@ class WebSocketManager:
         except Exception:
             self.disconnect(websocket)
 
+    async def send_text_to(self, websocket: WebSocket, text: str) -> None:
+        """Send a raw text frame serialized by the connection's send lock."""
+        conn = self._connections.get(websocket)
+        lock = conn.send_lock if conn is not None else None
+        if lock is not None:
+            async with lock:
+                await asyncio.wait_for(
+                    websocket.send_text(text),
+                    timeout=WS_SEND_TIMEOUT_SECONDS,
+                )
+        else:
+            await asyncio.wait_for(
+                websocket.send_text(text),
+                timeout=WS_SEND_TIMEOUT_SECONDS,
+            )
+
     async def _send_serialized(
         self,
         websocket: WebSocket,
         payload: dict[str, Any],
         text_payload: str,
+        *,
+        lock: asyncio.Lock | None = None,
     ) -> None:
-        if hasattr(websocket, "send_text"):
-            await asyncio.wait_for(
-                websocket.send_text(text_payload),
-                timeout=WS_SEND_TIMEOUT_SECONDS,
-            )
+        effective_lock = lock
+        if effective_lock is None:
+            conn = self._connections.get(websocket)
+            effective_lock = conn.send_lock if conn is not None else None
+
+        async def _do_send() -> None:
+            if hasattr(websocket, "send_text"):
+                await asyncio.wait_for(
+                    websocket.send_text(text_payload),
+                    timeout=WS_SEND_TIMEOUT_SECONDS,
+                )
+            else:
+                await asyncio.wait_for(
+                    websocket.send_json(payload),
+                    timeout=WS_SEND_TIMEOUT_SECONDS,
+                )
+
+        if effective_lock is not None:
+            async with effective_lock:
+                await _do_send()
         else:
-            await asyncio.wait_for(
-                websocket.send_json(payload),
-                timeout=WS_SEND_TIMEOUT_SECONDS,
-            )
+            await _do_send()
 
     async def broadcast(
         self,

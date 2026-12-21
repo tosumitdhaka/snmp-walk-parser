@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -227,7 +228,8 @@ async def clear_traps(
 ) -> dict[str, str]:
     del user
     settings, _state, rt = _ctx()
-    result = traps_service.clear_events(
+    result = await asyncio.to_thread(
+        traps_service.clear_events,
         history_service=EventHistoryService(settings),
         runtime_service=rt,
     )
@@ -244,7 +246,8 @@ async def delete_trap_event(
     del user
     settings, _state, rt = _ctx()
     try:
-        result = traps_service.delete_event(
+        result = await asyncio.to_thread(
+            traps_service.delete_event,
             history_service=EventHistoryService(settings),
             event_id=event_id,
             runtime_service=rt,

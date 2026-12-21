@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import heapq
 import json
 from typing import Any
 
@@ -170,8 +171,12 @@ def get_mib_objects(
             continue
         matches.append(node)
 
-    matches.sort(key=lambda n: browser_service.search_rank(n, needle))
-    return {"objects": [_object_payload(n) for n in matches[:limit]]}
+    top_matches = heapq.nsmallest(
+        limit,
+        matches,
+        key=lambda n: browser_service.search_rank(n, needle),
+    )
+    return {"objects": [_object_payload(n) for n in top_matches]}
 
 
 @router.get("/mibs/resolve")

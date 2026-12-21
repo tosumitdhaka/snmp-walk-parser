@@ -14,6 +14,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+Reliability, security hardening, and backend performance fixes covering issues #78–#85 and #87.
+
+### Fixed
+- **WebSocket Send Serialization (#78)**: Added a per-connection `asyncio.Lock` to `ManagedConnection` in `backend/app/services/realtime.py` and routed `pong` replies in `backend/app/api/routes/ws.py` through `ws_manager.send_text_to(...)` so concurrent broadcasts and direct sends cannot interleave or race.
+- **Failed MIB Upload Rollback (#79)**: `ShellMibMutationService.save_uploaded_mibs()` now tracks created and overwritten paths, deletes newly created files, restores overwritten backups, prunes empty upload directories, and resets source caches when compilation fails.
+- **Cache Generation Guards (#80)**: Added monotonic generation counters to `StateStore.snapshot()` (`backend/app/services/state_store.py`) and `AppSettingsService` (`backend/app/services/app_settings.py`) so concurrent stale reads cannot overwrite fresher committed writes.
+- **Atomic Custom Data Ordering (#82)**: `simulator_service.save_custom_data()` now persists `custom_data.json` atomically before updating the live SNMP responder and restores the prior file if live responder application fails.
+
+### Security
+- **SSRF Hardening (#81)**: Unwrapped IPv4-mapped IPv6 addresses in `_is_disallowed_ip()`, added `validate_remote_url()`, and enforced fail-closed DNS resolution (`fail_closed_on_dns_error=True`) before `HttpReader` fetches in `backend/app/services/bundles.py`.
+- **CSV, HTML & WS Token Hardening (#83)**: Neutralized formula-leading CSV cells (`=`, `+`, `-`, `@`, `\t`, `\r`) in both `backend/app/services/mibs_service.py` and `frontend/src/lib/workbench.ts`; escaped `APP_VERSION` with `html.escape()` in the placeholder HTML in `backend/app/main.py`; preferred `Authorization: Bearer` and `Sec-WebSocket-Protocol` headers over query-string tokens in `backend/app/api/routes/ws.py` (preserving query fallback for compatibility).
+
+### Performance
+- **Non-Blocking Event Loop I/O (#84)**: Offloaded trap event persistence (`backend/app/services/runtime.py`), trap delete/clear routes (`backend/app/api/routes/traps.py`), and simulator `os.fsync` disk writes (`backend/app/services/simulator_service.py`) via `asyncio.to_thread`.
+- **Bounded Event History Retention (#85)**: Added configurable `TRISHUL_HISTORY_MAX_ROWS` (default `50000`, `0` disables automatic pruning) and wired `EventHistoryService.prune_old_events()` into periodic write-triggered maintenance.
+- **Backend Index, Ranking & Stats Optimizations (#87)**: Cached filtered `(module, type_filter)` OID indexes in `browser_service.py`, added a 5 s TTL cache with `asyncio.to_thread` around `rglob` upload counting in `stats_service.py`, switched `/api/mibs/objects` to `heapq.nsmallest`, and avoided eager `raw_lines` allocation in `walker_service.py`.
+
+### Deferred
+- **Frontend Tree/Walk Virtualization (#86)**: Deferred pending a frontend toolchain environment with installed `node_modules` for typechecking, build, and Vitest verification.
+
+---
+
 ## [2.5.1] - 2026-12-06
 
 UI/UX polish, transport/build hygiene, and backend dialect-reporting patch release closing all 14 findings from the `v2.5.0` live screenshot and code audit (`docs/reviews/v2.5.0-ui-polish-audit-and-plan.md`).

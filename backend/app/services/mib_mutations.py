@@ -179,6 +179,8 @@ class ShellMibMutationService:
         )
         compile_mode_label = "partial" if str(compile_mode).strip().lower() == "partial" else "full"
         received_file_count = len(uploaded)
+        created_paths: list[Path] = []
+        backups: dict[Path, bytes] = {}
         saved_files: list[str] = []
         target_group = self.normalize_source_group(source_group)
         target_dir = self.upload_dir() / Path(target_group)
@@ -191,9 +193,39 @@ class ShellMibMutationService:
                 continue
             target = self.uploaded_target_path(target_relative_path)
             target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists():
+                if target not in backups:
+                    backups[target] = target.read_bytes()
+            elif target not in created_paths:
+                created_paths.append(target)
             target.write_bytes(content)
             saved_files.append(target_relative_path)
         self.reset_source_caches()
+
+        def _rollback_written_files() -> None:
+            for path in created_paths:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            for path, prior_bytes in backups.items():
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(prior_bytes)
+                except OSError:
+                    pass
+            if callable(self.prune_empty_upload_dirs):
+                for path in created_paths:
+                    try:
+                        self.prune_empty_upload_dirs(path.parent)
+                    except OSError:
+                        pass
+                try:
+                    self.prune_empty_upload_dirs(target_dir)
+                except OSError:
+                    pass
+            self.reset_source_caches()
+
         mib_names = self.compile_target_mib_names(selected_targets)
         self.emit_operation_log(
             (
@@ -236,6 +268,7 @@ class ShellMibMutationService:
                 resolved=compile_result.get("remote_modules") or [],
             )
         except BundleServiceError as exc:
+            _rollback_written_files()
             compile_error = str(exc)
             compile_rows = getattr(exc, "result_rows", None)
             row_kwargs: dict[str, Any] = {
@@ -252,6 +285,9 @@ class ShellMibMutationService:
                 attempted=batch["global_missing_deps"],
                 failed=self.missing_dependencies_from_error(compile_error) or batch["global_missing_deps"],
             )
+        except Exception:
+            _rollback_written_files()
+            raise
 
         status_counts = _result_status_counts(results)
         failed_mibs = _result_mib_names(results, statuses={"failed", "error"})

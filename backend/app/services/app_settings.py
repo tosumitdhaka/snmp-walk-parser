@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import socket
+import threading
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlparse
@@ -24,12 +25,21 @@ _BLOCKED_HOSTNAME_SUFFIXES = (".localhost", ".local", ".internal")
 # Simple per-database resolved-values cache (SET-05). Settings change rarely
 # but are read on every authenticated request, so cache the resolved values
 # and invalidate the entry whenever update_settings persists a change.
+# Monotonic generation counters prevent a stale concurrent read from
+# overwriting a fresher committed update.
+_SETTINGS_CACHE_LOCK = threading.Lock()
 _SETTINGS_READ_CACHE: dict[str, dict[str, Any]] = {}
+_SETTINGS_CACHE_GENERATION: dict[str, int] = {}
+_SETTINGS_GLOBAL_GENERATION: int = 0
 
 
 def reset_settings_read_cache() -> None:
     """Drop every cached settings snapshot (used by tests and restart flows)."""
-    _SETTINGS_READ_CACHE.clear()
+    global _SETTINGS_GLOBAL_GENERATION
+    with _SETTINGS_CACHE_LOCK:
+        _SETTINGS_READ_CACHE.clear()
+        _SETTINGS_CACHE_GENERATION.clear()
+        _SETTINGS_GLOBAL_GENERATION += 1
 
 
 def _allow_private_mib_sources() -> bool:
@@ -42,6 +52,8 @@ def _allow_private_mib_sources() -> bool:
 
 
 def _is_disallowed_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
     return (
         ip.is_private
         or ip.is_loopback
@@ -52,7 +64,7 @@ def _is_disallowed_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool
     )
 
 
-def _check_ssrf_host(hostname: str) -> str | None:
+def _check_ssrf_host(hostname: str, *, fail_closed_on_dns_error: bool = False) -> str | None:
     host = hostname.strip().rstrip(".").lower()
     if not host:
         return "must include a valid hostname."
@@ -69,25 +81,62 @@ def _check_ssrf_host(hostname: str) -> str | None:
             return "cannot target loopback, link-local, metadata, or private IP addresses."
         return None
 
-    # If DNS resolves the host to a private/loopback/link-local/metadata IP, reject it.
-    # Unresolvable hostnames (e.g. .invalid in tests or offline configs) are permitted here.
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError:
+        if fail_closed_on_dns_error:
+            return "could not resolve hostname to verify SSRF safety."
         return None
+
+    if not infos and fail_closed_on_dns_error:
+        return "could not resolve hostname to verify SSRF safety."
 
     for _family, _socktype, _proto, _canonname, sockaddr in infos:
         addr_str = sockaddr[0]
         try:
             resolved_ip = ipaddress.ip_address(addr_str)
         except ValueError:
+            if fail_closed_on_dns_error:
+                return "resolved to an invalid IP address."
             continue
         if _is_disallowed_ip(resolved_ip):
             return "resolves to a disallowed loopback, link-local, metadata, or private IP address."
     return None
 
 
-def validate_remote_sources(entries: list[str]) -> tuple[list[str], str | None]:
+def validate_remote_url(
+    url: str,
+    *,
+    allow_private: bool | None = None,
+    fail_closed_on_dns_error: bool = True,
+) -> str | None:
+    """Validate a single concrete HTTP(S) URL (e.g., fetch target or redirect hop).
+
+    Returns an error message string if rejected, or ``None`` if allowed.
+    """
+    value = str(url).strip()
+    parsed = urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
+        return f"Remote URL '{value}' must be an http(s) URL."
+    if parsed.username or parsed.password:
+        return f"Remote URL '{value}' must not embed credentials."
+    if allow_private is None:
+        allow_private = _allow_private_mib_sources()
+    if not allow_private:
+        ssrf_error = _check_ssrf_host(
+            parsed.hostname,
+            fail_closed_on_dns_error=fail_closed_on_dns_error,
+        )
+        if ssrf_error is not None:
+            return f"Remote URL '{value}' {ssrf_error}"
+    return None
+
+
+def validate_remote_sources(
+    entries: list[str],
+    *,
+    fail_closed_on_dns_error: bool = False,
+) -> tuple[list[str], str | None]:
     """Validate approved remote MIB source URL templates.
 
     Each entry must be a non-empty HTTP(S) URL template containing the
@@ -107,15 +156,13 @@ def validate_remote_sources(entries: list[str]) -> tuple[list[str], str | None]:
             return [], (
                 f"Remote source '{value}' must include the '@mib@' placeholder."
             )
-        parsed = urlparse(value)
-        if parsed.scheme not in ("http", "https") or not parsed.netloc or not parsed.hostname:
-            return [], f"Remote source '{value}' must be an http(s) URL."
-        if parsed.username or parsed.password:
-            return [], f"Remote source '{value}' must not embed credentials."
-        if not allow_private:
-            ssrf_error = _check_ssrf_host(parsed.hostname)
-            if ssrf_error is not None:
-                return [], f"Remote source '{value}' {ssrf_error}"
+        error = validate_remote_url(
+            value,
+            allow_private=allow_private,
+            fail_closed_on_dns_error=fail_closed_on_dns_error,
+        )
+        if error is not None:
+            return [], error.replace("Remote URL ", "Remote source ", 1)
         normalized.append(value)
     return normalized, None
 
@@ -249,7 +296,11 @@ class AppSettingsService:
                 else:
                     row.value_json = normalized_value
             session.commit()
-            _SETTINGS_READ_CACHE.pop(self.settings.database_url, None)
+            with _SETTINGS_CACHE_LOCK:
+                _SETTINGS_READ_CACHE.pop(self.settings.database_url, None)
+                _SETTINGS_CACHE_GENERATION[self.settings.database_url] = (
+                    _SETTINGS_CACHE_GENERATION.get(self.settings.database_url, 0) + 1
+                )
             values = self._resolved_values(session)
             return {
                 "items": [self._item_payload(key, values[key]) for key in self._definitions],
@@ -258,17 +309,21 @@ class AppSettingsService:
 
     def _cached_or_load_values(self) -> dict[str, Any]:
         cache_key = self.settings.database_url
-        cached = _SETTINGS_READ_CACHE.get(cache_key)
-        if cached is not None:
-            return dict(cached)
+        with _SETTINGS_CACHE_LOCK:
+            cached = _SETTINGS_READ_CACHE.get(cache_key)
+            if cached is not None:
+                return dict(cached)
         with self.session_factory() as session:
             return self._resolved_values(session)
 
     def _resolved_values(self, session) -> dict[str, Any]:
         cache_key = self.settings.database_url
-        cached = _SETTINGS_READ_CACHE.get(cache_key)
-        if cached is not None:
-            return dict(cached)
+        with _SETTINGS_CACHE_LOCK:
+            cached = _SETTINGS_READ_CACHE.get(cache_key)
+            if cached is not None:
+                return dict(cached)
+            load_global_gen = _SETTINGS_GLOBAL_GENERATION
+            load_key_gen = _SETTINGS_CACHE_GENERATION.get(cache_key, 0)
         values: dict[str, Any] = {}
         for key, definition in self._definitions.items():
             row = session.get(AppSetting, key)
@@ -279,7 +334,12 @@ class AppSettingsService:
                 values[key] = self._normalize_value(key, row.value_json)
             except AppSettingsServiceError:
                 values[key] = definition["default"]
-        _SETTINGS_READ_CACHE[cache_key] = dict(values)
+        with _SETTINGS_CACHE_LOCK:
+            if (
+                _SETTINGS_GLOBAL_GENERATION == load_global_gen
+                and _SETTINGS_CACHE_GENERATION.get(cache_key, 0) == load_key_gen
+            ):
+                _SETTINGS_READ_CACHE[cache_key] = dict(values)
         return values
 
     def _item_payload(self, key: str, value: Any) -> dict[str, Any]:

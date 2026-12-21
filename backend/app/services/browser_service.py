@@ -21,29 +21,43 @@ from app.services.mib_metadata import (
     input_type_for_syntax,
 )
 
-_OID_INDEX_CACHE_MAX = 4
+_OID_INDEX_CACHE_MAX = 16
 _OID_INDEX_LOCK = threading.Lock()
-_OID_INDEX_CACHE: OrderedDict[int, tuple[MibBundle, dict[tuple[int, ...], list[MibNode]], dict[tuple[int, ...], int]]] = OrderedDict()
+_OID_INDEX_CACHE: OrderedDict[
+    tuple[int, str | None, str | None],
+    tuple[MibBundle, dict[tuple[int, ...], list[MibNode]], dict[tuple[int, ...], int]],
+] = OrderedDict()
+
+
+def invalidate_oid_index_cache() -> None:
+    """Clear cached OID tree indexes (call on MIB reload)."""
+    with _OID_INDEX_LOCK:
+        _OID_INDEX_CACHE.clear()
 
 
 def _get_bundle_oid_index(
     bundle: MibBundle,
+    *,
+    module: str | None = None,
+    type_filter: str | None = None,
 ) -> tuple[dict[tuple[int, ...], list[MibNode]], dict[tuple[int, ...], int]]:
-    """Return cached (children_by_parent, descendant_count) for a bundle."""
-    bundle_id = id(bundle)
+    """Return cached (children_by_parent, descendant_count) for a bundle and filter."""
+    cache_key = (id(bundle), module, type_filter)
     with _OID_INDEX_LOCK:
-        cached = _OID_INDEX_CACHE.get(bundle_id)
+        cached = _OID_INDEX_CACHE.get(cache_key)
         if cached is not None and cached[0] is bundle:
-            _OID_INDEX_CACHE.move_to_end(bundle_id)
+            _OID_INDEX_CACHE.move_to_end(cache_key)
             return cached[1], cached[2]
 
-    all_nodes: list[MibNode] = list(bundle.iter_objects())
-    all_nodes.extend(bundle.iter_notifications())
+    all_nodes: list[MibNode] = list(bundle.iter_objects(module=module))
+    all_nodes.extend(bundle.iter_notifications(module=module))
+    if type_filter:
+        all_nodes = [n for n in all_nodes if _ui_type(n) == type_filter]
     children_by_parent, descendant_count = _build_oid_index_for_nodes(all_nodes)
 
     with _OID_INDEX_LOCK:
-        _OID_INDEX_CACHE[bundle_id] = (bundle, children_by_parent, descendant_count)
-        _OID_INDEX_CACHE.move_to_end(bundle_id)
+        _OID_INDEX_CACHE[cache_key] = (bundle, children_by_parent, descendant_count)
+        _OID_INDEX_CACHE.move_to_end(cache_key)
         while len(_OID_INDEX_CACHE) > _OID_INDEX_CACHE_MAX:
             _OID_INDEX_CACHE.popitem(last=False)
 
@@ -292,14 +306,11 @@ def get_oid_tree(
         "module": "", "type": "", "entry_type": "object",
     }
 
-    if module is None and type_filter is None:
-        children_by_parent, descendant_count = _get_bundle_oid_index(bundle)
-    else:
-        all_nodes = list(bundle.iter_objects(module=module))
-        all_nodes += list(bundle.iter_notifications(module=module))
-        if type_filter:
-            all_nodes = [n for n in all_nodes if _ui_type(n) == type_filter]
-        children_by_parent, descendant_count = _build_oid_index_for_nodes(all_nodes)
+    children_by_parent, descendant_count = _get_bundle_oid_index(
+        bundle,
+        module=module,
+        type_filter=type_filter,
+    )
 
     effective_depth = max(1, min(int(depth or 1), 16))
 

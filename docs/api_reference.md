@@ -1,6 +1,6 @@
 # API Reference
 
-This is the practical API reference for the current `2.3.x` runtime.
+This is the practical API reference for the current `2.5.1` runtime.
 
 For complete request and response schemas, use the OpenAPI document served by
 the running app at `/docs`.

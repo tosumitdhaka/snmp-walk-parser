@@ -636,6 +636,8 @@ class ShellMibSourceService:
             self._source_module_path_cache.clear()
             self._source_inventory_cache = None
             self._imports_cache.clear()
+        from app.services.stats_service import invalidate_upload_count_cache
+        invalidate_upload_count_cache()
 
     def relative_upload_path(self, path: Path) -> str | None:
         try:

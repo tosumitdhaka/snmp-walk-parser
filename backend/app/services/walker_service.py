@@ -455,7 +455,6 @@ async def execute(
     truncated = bool(result.get("truncated", False))
     state.increment_counter(_WALKS_EXECUTED_KEY, 1)
     state.increment_counter(_WALK_OIDS_RETURNED_KEY, len(varbinds))
-    raw_lines = [_walk_line(e, use_mibs=use_mibs) for e in varbinds]
     emit_backend_log(
         f"Walk completed for {target}:{port} root={oid} count={len(varbinds)} "
         f"parse={bool(parse)} use_mibs={bool(use_mibs)} json_format={normalized_format} "
@@ -468,10 +467,14 @@ async def execute(
     if parse:
         if normalized_format == "grouped":
             items = _walk_compat_items(varbinds, target_host=target, root_oid=oid, use_mibs=use_mibs)
-            if not items and raw_lines:
+            if not items and varbinds:
+                raw_lines = [_walk_line(e, use_mibs=use_mibs) for e in varbinds]
                 return {"mode": "label", "count": len(raw_lines), "data": raw_lines, "rawLines": raw_lines, "json_format": normalized_format, "truncated": truncated}
+            raw_lines = [_walk_line(e, use_mibs=use_mibs) for e in varbinds]
         else:
             items = [_walk_item(e, use_mibs=use_mibs) for e in varbinds]
+            raw_lines = []
         return {"mode": "parsed", "count": len(items), "data": items, "rawLines": raw_lines, "json_format": normalized_format, "truncated": truncated}
 
+    raw_lines = [_walk_line(e, use_mibs=use_mibs) for e in varbinds]
     return {"mode": "raw", "count": len(raw_lines), "data": raw_lines, "rawLines": raw_lines, "json_format": normalized_format, "truncated": truncated}

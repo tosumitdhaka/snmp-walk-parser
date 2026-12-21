@@ -1,8 +1,11 @@
 """Stats aggregation service."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
+import time
 from typing import Any
 
 from app.core.config import get_settings
@@ -15,6 +18,15 @@ from app.services.state_store import (
 )
 
 _MIB_SOURCE_EXTENSIONS = {".mib", ".txt", ".my"}
+_UPLOAD_COUNT_TTL_SECONDS = 5.0
+_UPLOAD_COUNT_LOCK = threading.Lock()
+_UPLOAD_COUNT_CACHE: dict[str, tuple[float, int]] = {}
+
+
+def invalidate_upload_count_cache() -> None:
+    """Clear the cached uploaded MIB source count."""
+    with _UPLOAD_COUNT_LOCK:
+        _UPLOAD_COUNT_CACHE.clear()
 
 
 def _count_uploaded_sources(upload_root: Path) -> int:
@@ -24,6 +36,19 @@ def _count_uploaded_sources(upload_root: Path) -> int:
         1 for path in upload_root.rglob("*")
         if path.is_file() and path.suffix.lower() in _MIB_SOURCE_EXTENSIONS
     )
+
+
+def _count_uploaded_sources_cached(upload_root: Path) -> int:
+    key = str(upload_root)
+    now = time.monotonic()
+    with _UPLOAD_COUNT_LOCK:
+        cached = _UPLOAD_COUNT_CACHE.get(key)
+        if cached is not None and (now - cached[0]) < _UPLOAD_COUNT_TTL_SECONDS:
+            return cached[1]
+    count = _count_uploaded_sources(upload_root)
+    with _UPLOAD_COUNT_LOCK:
+        _UPLOAD_COUNT_CACHE[key] = (now, count)
+    return count
 
 
 async def get_stats(
@@ -45,7 +70,10 @@ async def get_stats(
 
     configured_object_count = responder.get("configured_object_count")
     runtime_settings = settings or getattr(history_service, "settings", None) or get_settings()
-    upload_count = _count_uploaded_sources(runtime_settings.data_dir / "mibs")
+    upload_count = await asyncio.to_thread(
+        _count_uploaded_sources_cached,
+        runtime_settings.data_dir / "mibs",
+    )
 
     from app.services.bundle_state import get_bundle
     bundle = get_bundle()

@@ -24,3 +24,6 @@ def set_bundle(
     global _bundle, _bundle_set_id
     _bundle = bundle
     _bundle_set_id = bundle_set_id if bundle is not None else None
+    from app.services.browser_service import invalidate_oid_index_cache
+
+    invalidate_oid_index_cache()

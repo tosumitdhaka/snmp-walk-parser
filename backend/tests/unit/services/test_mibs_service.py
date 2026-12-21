@@ -567,6 +567,19 @@ END
     )
 
     assert result["results"][0]["status"] == "failed"
+    broken_path = settings.data_dir / "mibs" / "common" / "BROKEN-MIB.mib"
+    assert not broken_path.exists()
+    broken_path.parent.mkdir(parents=True, exist_ok=True)
+    broken_path.write_bytes(
+        b"""
+BROKEN-MIB DEFINITIONS ::= BEGIN
+
+brokenNode OBJECT IDENTIFIER ::= { 1 3 6 1 4 1 99999
+
+END
+"""
+    )
+    mibs_service._invalidate_source_cache()
 
     status = mibs_service.get_status(settings=settings, state=state, bundle_service=bundle_service)
     assert status["loaded"] == 0
@@ -698,6 +711,18 @@ END
     )
 
     assert result["results"][0]["status"] == "failed"
+    vendor_copy = settings.data_dir / "mibs" / "vendor" / "BROKEN-DUP-MIB.mib"
+    assert not vendor_copy.exists()
+    vendor_copy.parent.mkdir(parents=True, exist_ok=True)
+    vendor_copy.write_bytes(
+        b"""
+BROKEN-DUP-MIB DEFINITIONS ::= BEGIN
+
+brokenNode OBJECT IDENTIFIER ::= { 1 3 6 1 4 1 99999
+
+END
+"""
+    )
 
     higher_precedence_copy = settings.data_dir / "mibs" / "common" / "BROKEN-DUP-MIB.mib"
     higher_precedence_copy.parent.mkdir(parents=True, exist_ok=True)

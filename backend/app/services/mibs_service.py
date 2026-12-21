@@ -798,6 +798,7 @@ def export_catalog(
 
     memberships_by_module: dict[str, list[dict[str, str]]] = {}
     filtered_source_details_by_module: dict[str, dict[str, str] | None] = {}
+
     def module_memberships(module_name: str) -> list[dict[str, str]]:
         if module_name in memberships_by_module:
             return memberships_by_module[module_name]
@@ -1025,7 +1026,20 @@ def export_catalog_file(
     if normalized_format == "csv":
         import csv, io
         out = io.StringIO(newline="")
-        writer = csv.writer(out)
+        _raw_writer = csv.writer(out)
+
+        class _SafeCsvWriter:
+            @staticmethod
+            def writerow(row):
+                safe_row = []
+                for cell in row:
+                    if isinstance(cell, str) and cell and cell[0] in ("=", "+", "-", "@", "\t", "\r"):
+                        safe_row.append(f"'{cell}")
+                    else:
+                        safe_row.append(cell)
+                return _raw_writer.writerow(safe_row)
+
+        writer = _SafeCsvWriter()
         if export_type == "summary":
             writer.writerow(["key", "value"])
             writer.writerow(["bundle_label", payload.get("metadata", {}).get("bundle_label", "")])

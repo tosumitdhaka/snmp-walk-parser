@@ -43,13 +43,40 @@ def _origin_allowed(websocket: WebSocket) -> bool:
     return False
 
 
+def _extract_ws_token(websocket: WebSocket) -> tuple[str | None, str | None]:
+    """Extract auth token preferring headers/subprotocol over query string.
+
+    Returns ``(token, accepted_subprotocol)``.
+    """
+    headers = getattr(websocket, "headers", None) or {}
+    auth_header = str(headers.get("authorization") or "").strip()
+    if auth_header.lower().startswith("bearer "):
+        candidate = auth_header[7:].strip()
+        if candidate:
+            return candidate, None
+
+    protocol_header = str(headers.get("sec-websocket-protocol") or "").strip()
+    if protocol_header:
+        parts = [p.strip() for p in protocol_header.split(",") if p.strip()]
+        for part in parts:
+            if part.lower().startswith("bearer."):
+                candidate = part[7:].strip()
+                if candidate:
+                    return candidate, part
+        if len(parts) >= 2 and parts[0].lower() == "trishul-auth" and parts[1]:
+            return parts[1], parts[0]
+
+    query_token = websocket.query_params.get("token")
+    return (query_token if query_token else None), None
+
+
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     if not _origin_allowed(websocket):
         await websocket.close(code=1008, reason="Origin not allowed")
         return
 
-    token = websocket.query_params.get("token")
+    token, accepted_subprotocol = _extract_ws_token(websocket)
     session_service = SessionService()
     valid, _username, reason = await asyncio.to_thread(
         session_service.validate_token,
@@ -62,7 +89,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         await websocket.close(code=4001, reason=reason or "Unauthorized")
         return
 
-    await ws_manager.connect(websocket, token=str(token))
+    if accepted_subprotocol:
+        await ws_manager.connect(websocket, token=str(token), subprotocol=accepted_subprotocol)
+    else:
+        await ws_manager.connect(websocket, token=str(token))
 
     try:
         await ws_manager.send_to(websocket, await build_full_state())
@@ -79,7 +109,11 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 ws_manager.disconnect(websocket)
                 break
             if payload == "ping":
-                await websocket.send_text("pong")
+                send_text_to = getattr(ws_manager, "send_text_to", None)
+                if callable(send_text_to):
+                    await send_text_to(websocket, "pong")
+                else:
+                    await websocket.send_text("pong")
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket)
     except Exception:

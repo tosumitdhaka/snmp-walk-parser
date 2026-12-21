@@ -105,15 +105,18 @@ class StateStore:
         self._session_factory = session_factory
         self._lock = threading.Lock()
         self._snapshot_cache: dict[str, Any] | None = None
+        self._cache_generation: int = 0
 
     def invalidate_cache(self) -> None:
         with self._lock:
             self._snapshot_cache = None
+            self._cache_generation += 1
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             if self._snapshot_cache is not None:
                 return _clone_snapshot(self._snapshot_cache)
+            load_generation = self._cache_generation
 
         with self._session_factory() as session:
             rows = session.scalars(
@@ -124,7 +127,8 @@ class StateStore:
                 values[row.key] = row.value_json
 
         with self._lock:
-            self._snapshot_cache = _clone_snapshot(values)
+            if self._cache_generation == load_generation:
+                self._snapshot_cache = _clone_snapshot(values)
         return _clone_snapshot(values)
 
     def get_value(self, key: str, default: Any = None) -> Any:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
@@ -96,7 +97,24 @@ class EventHistoryService:
             )
             session.commit()
             session.refresh(row)
-            return self._decorate_event(row)
+            decorated = self._decorate_event(row)
+        max_rows = int(getattr(self.settings, "history_max_rows", 0) or 0)
+        if max_rows > 0:
+            self._maybe_prune(max_rows)
+        return decorated
+
+    _PRUNE_CHECK_INTERVAL = 100
+    _write_counters_lock = threading.Lock()
+    _write_counters: dict[str, int] = {}
+
+    def _maybe_prune(self, max_rows: int) -> int:
+        key = str(self.settings.database_url)
+        with type(self)._write_counters_lock:
+            count = type(self)._write_counters.get(key, 0) + 1
+            type(self)._write_counters[key] = count
+        if count % self._PRUNE_CHECK_INTERVAL != 0:
+            return 0
+        return self.prune_old_events(max_rows)
 
     def count_by_direction(self) -> dict[str, int]:
         counts = {direction: 0 for direction in _ALLOWED_DIRECTIONS}
