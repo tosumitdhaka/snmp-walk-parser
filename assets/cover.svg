@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
-  <title id="title">Trishul SNMP Suite v2.5.1</title>
-  <desc id="desc">Trishul SNMP Suite v2.5.1 banner featuring the amber trident emblem, product tagline, workspace pills, and a dark-mode SNMP workbench preview.</desc>
+  <title id="title">Trishul SNMP Suite v2.5.2</title>
+  <desc id="desc">Trishul SNMP Suite v2.5.2 banner featuring the amber trident emblem, product tagline, workspace pills, and a dark-mode SNMP workbench preview.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#0B0D12"/>
@@ -110,7 +110,7 @@
   <!-- Version pill next to Trident -->
   <g transform="translate(206 108)">
     <rect width="92" height="32" rx="16" fill="#2A1D08" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="1.5"/>
-    <text x="46" y="21" text-anchor="middle" fill="#FCD34D" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">v2.5.1</text>
+    <text x="46" y="21" text-anchor="middle" fill="#FCD34D" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700">v2.5.2</text>
   </g>
 
   <!-- Title -->

@@ -1,6 +1,6 @@
 services:
   app:
-    image: ${TRISHUL_IMAGE:-ghcr.io/tosumitdhaka/trishul-snmp-suite:${APP_VERSION:-2.5.1}}
+    image: ${TRISHUL_IMAGE:-ghcr.io/tosumitdhaka/trishul-snmp-suite:${APP_VERSION:-2.5.2}}
     container_name: trishul-snmp-suite
     env_file:
       - path: .env
@@ -21,7 +21,7 @@ services:
       - LOG_DESTINATION=${LOG_DESTINATION:-stdout}
       # Application Metadata
       - APP_NAME=${APP_NAME:-Trishul SNMP Suite}
-      - APP_VERSION=${APP_VERSION:-2.5.1}
+      - APP_VERSION=${APP_VERSION:-2.5.2}
       - APP_AUTHOR=${APP_AUTHOR:-Sumit Dhaka}
       - APP_DESCRIPTION=${APP_DESCRIPTION:-Bundle-first SNMP lab and operations shell}
       # Security

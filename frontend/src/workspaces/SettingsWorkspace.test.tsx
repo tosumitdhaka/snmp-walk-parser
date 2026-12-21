@@ -11,7 +11,7 @@ const mockInvalidateLocalSession = vi.fn();
 
 vi.mock('../context/WorkbenchContext', () => ({
   useWorkbench: () => ({
-    meta: { name: 'Trishul SNMP Suite', version: '2.5.1', author: 'Sumit Dhaka' },
+    meta: { name: 'Trishul SNMP Suite', version: '2.5.2', author: 'Sumit Dhaka' },
     username: 'admin',
     notify: mockNotify,
     confirm: mockConfirm,

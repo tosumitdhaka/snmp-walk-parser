@@ -14,7 +14,7 @@ describe('WorkbenchContext confirm() & telemetry isolation', () => {
       new Response(
         JSON.stringify({
           name: 'Trishul SNMP Suite',
-          version: '2.5.1',
+          version: '2.5.2',
           author: 'Test',
           description: 'Test suite',
         }),

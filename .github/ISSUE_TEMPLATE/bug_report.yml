@@ -45,7 +45,7 @@ body:
     attributes:
       label: Version / Tag
       description: Release tag, container image tag, or commit SHA.
-      placeholder: e.g. v2.5.1
+      placeholder: e.g. v2.5.2
     validations:
       required: true
 

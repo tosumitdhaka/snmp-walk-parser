@@ -135,7 +135,7 @@ export const WorkbenchShell: React.FC<{ children: React.ReactNode }> = ({ childr
             <button
               type="button"
               onClick={() => navigate('overview')}
-              title={`Trishul SNMP Suite v${meta?.version || '2.5.1'}`}
+              title={`Trishul SNMP Suite v${meta?.version || '2.5.2'}`}
               aria-label="Trishul Overview"
               className={`flex items-center gap-2.5 min-w-0 rounded-lg transition-colors cursor-pointer ${
                 railExpanded ? 'py-1 pr-2 hover:bg-[var(--tui-rail-hover)]' : ''
@@ -150,7 +150,7 @@ export const WorkbenchShell: React.FC<{ children: React.ReactNode }> = ({ childr
                     Trishul
                   </div>
                   <div className="text-[10px] font-mono text-[var(--tui-brand-ink)] truncate">
-                    v{meta?.version || '2.5.1'}
+                    v{meta?.version || '2.5.2'}
                   </div>
                 </div>
               )}
